@@ -16,7 +16,7 @@ export function toLatinDigits(input = "") {
   return out;
 }
 
-/** يزيل التشكيل ويوحّد الحروف لتسهيل المطابقة. */
+/** يزيل التشكيل ويوحّد الحروف لتسهيل مطابقة أسماء السور. */
 export function normalizeArabic(input = "") {
   return String(input)
     .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08F0-\u08FF]/g, "")
@@ -32,10 +32,7 @@ export function normalizeArabic(input = "") {
 
 /** يهرّب النص لاستخدامه داخل HTML الخاص بتـيليجرام. */
 export function escapeHtml(value = "") {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 /** يقسّم نصًا طويلًا إلى رسائل لا تتجاوز حد تيليجرام. */
@@ -54,9 +51,4 @@ export function chunkText(text, limit = MAX_MESSAGE) {
   }
   if (rest) parts.push(rest);
   return parts;
-}
-
-/** تنسيق اسم السورة مع رقمها. */
-export function surahLabel(surah) {
-  return `سورة ${surah.ar}`;
 }

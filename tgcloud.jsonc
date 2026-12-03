@@ -1,0 +1,4 @@
+{
+  // لا يوجد Mini App في هذا المشروع، لذلك لا نضع مفتاح "static".
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json"
+}

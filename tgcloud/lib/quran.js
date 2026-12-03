@@ -1,3 +1,4 @@
+import { fetch } from "sdk";
 import { API_BASE, DEFAULT_RECITER } from "./config.js";
 import { SURAHS, SURAH_ALIASES, TOTAL_AYAHS, getSurah } from "./surahs.js";
 import { normalizeArabic, toLatinDigits } from "./text.js";
@@ -54,14 +55,9 @@ export function isValidReciter(id) {
   return RECITERS.some((r) => r.id === id);
 }
 
-/** آية واحدة مع النص والتلاوة. */
+/** آية واحدة. edition قد يكون قارئًا (فيأتي معها الصوت) أو مصحفًا نصيًا. */
 export async function getAyah(surah, ayah, edition = DEFAULT_RECITER) {
   return request(`/ayah/${surah}:${ayah}/${edition}`);
-}
-
-/** السورة كاملة (نص فقط، بلا صوت) مع بيانات الآيات. */
-export async function getSurahText(surah, edition = "quran-uthmani") {
-  return request(`/surah/${surah}/${edition}`);
 }
 
 export async function getTafsir(surah, ayah, edition = "ar.muyassar") {
@@ -70,15 +66,13 @@ export async function getTafsir(surah, ayah, edition = "ar.muyassar") {
 
 /** بحث نصي في المصحف. يعيد أول limit نتيجة. */
 export async function searchAyahs(term, limit = 5) {
-  const q = encodeURIComponent(term.trim());
+  const q = encodeURIComponent(String(term).trim());
   if (!q) return { count: 0, matches: [] };
   const data = await request(`/search/${q}/all/quran-simple`);
   return { count: data.count, matches: (data.matches || []).slice(0, limit) };
 }
 
-/**
- * يبحث عن رقم سورة من اسم عربي أو إنجليزي أو رقم.
- */
+/** يبحث عن رقم سورة من اسم عربي أو إنجليزي أو رقم. */
 export function findSurah(query) {
   if (query === null || query === undefined) return null;
   const raw = toLatinDigits(String(query)).trim();
@@ -89,7 +83,7 @@ export function findSurah(query) {
     return getSurah(asNumber);
   }
 
-  let q = normalizeArabic(raw).replace(/^سوره\s+/, "").trim();
+  const q = normalizeArabic(raw).replace(/^سوره\s+/, "").trim();
   const alias = SURAH_ALIASES[q];
   if (alias) return getSurah(alias);
 
@@ -102,8 +96,11 @@ export function findSurah(query) {
   );
   if (exact) return exact;
 
-  const partial = SURAHS.find((s) => normalizeArabic(s.ar).startsWith(q) && q.length >= 3);
-  return partial || null;
+  if (q.length >= 3) {
+    const partial = SURAHS.find((s) => normalizeArabic(s.ar).startsWith(q));
+    if (partial) return partial;
+  }
+  return null;
 }
 
 /** أسماء بديلة لآيات مشهورة. */
@@ -112,6 +109,13 @@ const AYAH_ALIASES = {
   "ايه النور": [24, 35],
   "خواتيم البقره": [2, 285],
 };
+
+function validateRef(surah, ayah) {
+  const meta = getSurah(surah);
+  if (!meta) return null;
+  if (!Number.isInteger(ayah) || ayah < 1 || ayah > meta.ayahs) return null;
+  return { surah, ayah };
+}
 
 /**
  * يحلل مرجعًا مثل "2:255" أو "البقرة 255" أو "الكهف".
@@ -133,11 +137,7 @@ export function parseReference(raw) {
     .trim();
 
   const twoNumbers = text.match(/^(\d{1,3})\s+(\d{1,3})$/);
-  if (twoNumbers) {
-    const surah = Number(twoNumbers[1]);
-    const ayah = Number(twoNumbers[2]);
-    return validateRef(surah, ayah);
-  }
+  if (twoNumbers) return validateRef(Number(twoNumbers[1]), Number(twoNumbers[2]));
 
   const nameAndAyah = text.match(/^(.+?)\s+(\d{1,3})$/);
   if (nameAndAyah) {
@@ -151,14 +151,6 @@ export function parseReference(raw) {
   return null;
 }
 
-function validateRef(surah, ayah) {
-  const meta = getSurah(surah);
-  if (!meta) return null;
-  if (!Number.isInteger(ayah) || ayah < 1 || ayah > meta.ayahs) return null;
-  return { surah, ayah };
-}
-
-/** آية عشوائية (1..6236). */
 export function randomAyahNumber() {
   return Math.floor(Math.random() * TOTAL_AYAHS) + 1;
 }
