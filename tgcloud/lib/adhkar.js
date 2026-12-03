@@ -55,12 +55,18 @@ export async function getGroupItems(groupId) {
   const group = findGroup(groupId);
   if (!group) return null;
 
-  const lists = await Promise.all(
-    group.ids.map(async (id) => {
-      const items = await getCategory(id).catch(() => []);
-      return items.map((item) => ({ ...item, categoryId: id }));
-    }),
-  );
+  // دفعات صغيرة: بعض الأبواب تضم عشرات الفئات، فلا نفتح كل الطلبات معًا.
+  const lists = [];
+  for (let start = 0; start < group.ids.length; start += 6) {
+    const batch = group.ids.slice(start, start + 6);
+    const results = await Promise.all(
+      batch.map(async (id) => {
+        const items = await getCategory(id).catch(() => []);
+        return items.map((item) => ({ ...item, categoryId: id }));
+      }),
+    );
+    lists.push(...results);
+  }
 
   return lists.flat().filter((item) => item.text);
 }
