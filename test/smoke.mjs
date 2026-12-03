@@ -248,6 +248,11 @@ calls.length = 0;
 await routeCallback({ id: "cb-wds", data: "wds:05:00", message: { message_id: 9, chat } });
 assert.equal((await getPrefs(chat.id)).wirdNotif, "05:00");
 
+calls.length = 0;
+await routeMessage(message("/wird 06:15"));
+assert.equal((await getPrefs(chat.id)).wirdNotif, "06:15");
+assert.ok(texts().includes("06:15"));
+
 // 24) صورة الآية
 calls.length = 0;
 await routeCallback({ id: "cb-im", data: "im:2:255", message: { message_id: 9, chat } });

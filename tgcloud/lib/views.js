@@ -547,7 +547,9 @@ export function wirdText(prefs, parts) {
     "",
     `🎯 الهدف: <b>${prefs.wirdTarget}</b> آية يوميًا`,
     `🔥 السلسلة: <b>${prefs.wirdStreak || 0}</b> يوم`,
-    prefs.wirdNotif ? `⏰ التذكير: <b>${prefs.wirdNotif}</b>` : "",
+    prefs.wirdNotif
+      ? `⏰ التذكير: <b>${prefs.wirdNotif}</b> (لتغييره أرسل /wird 06:30)`
+      : "⏰ لتذكير يومي بوقت تختاره أرسل: /wird 06:30",
     "",
   ];
 

@@ -115,8 +115,11 @@ async function handleCommand(chatId, command, options, message) {
       return sendPrayer(chatId, options);
     case "adhkar":
       return sendAdhkarMenu(chatId, options);
-    case "wird":
+    case "wird": {
+      const time = command.args.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+      if (time) return setWirdTime(chatId, `${time[1].padStart(2, "0")}:${time[2]}`, options);
       return sendWird(chatId, options);
+    }
     case "settings":
       return sendSettings(chatId, options);
     case "continue":
