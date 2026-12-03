@@ -257,6 +257,31 @@ calls.length = 0;
 await routeCallback({ id: "cb-hide", data: "hide", message: { message_id: 9, chat } });
 assert.equal(calls.at(-1).params.reply_markup.remove_keyboard, true, "زر الإخفاء لا يخفي اللوحة");
 
+// 21هـ) متابعة الأذكار من الموضع المحفوظ
+calls.length = 0;
+await routeCallback({ id: "cb-zg2", data: "zg:evening", message: { message_id: 9, chat } });
+await routeCallback({ id: "cb-zk7", data: "zk:evening:1:1", message: { message_id: 9, chat } });
+calls.length = 0;
+await routeCallback({ id: "cb-zc", data: "zc", message: { message_id: 9, chat } });
+assert.ok(texts().includes("اللَّهُمَّ بِكَ أَمْسَيْنَا"), "لا استئناف لموضع الأذكار");
+assert.ok(texts().includes("بقي 1 من 4"), "لا يستأنف عدّاد الذكر");
+
+calls.length = 0;
+await routeCallback({ id: "cb-zh2", data: "zh", message: { message_id: 9, chat } });
+assert.ok(calls.at(-1).params.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === "zc"), "لا زر متابعة في قائمة الأذكار");
+
+// 21و) سماع الذكر الصوتي داخل تيليجرام
+calls.length = 0;
+await routeCallback({ id: "cb-za", data: "za:sleep:0", message: { message_id: 9, chat } });
+assert.equal(calls.at(-1).method, "sendAudio", "لا يرسل الذكر الصوتي كملف");
+
+// 21ز) تقويم مواقيت الشهر
+calls.length = 0;
+await routeCallback({ id: "cb-pmon", data: "pmon", message: { message_id: 9, chat } });
+assert.ok(texts().includes("مواقيت ديسمبر"), "لا يعرض تقويم الشهر");
+assert.ok(texts().includes("الثلاثاء"), "لا يعرض أيام الشهر");
+assert.ok(calls.at(-1).params.reply_markup.inline_keyboard.flat().some((b) => b.callback_data?.startsWith("pmon:")), "لا تنقّل بين الشهور");
+
 // 22) الورد اليومي: عرض ثم تسجيل ثم منع التكرار
 calls.length = 0;
 await routeMessage(message("/wird"));

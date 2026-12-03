@@ -22,6 +22,10 @@ export const users = table("users", {
   prayNotif: integer("pray_notif"), // 1 = تذكير الأذان مفعّل
   prayOffset: integer("pray_offset"), // دقائق قبل الأذان
   adhkarNotif: integer("adhkar_notif"), // تذكير أذكار الصباح والمساء
+  // موضع التوقف في الأذكار لمتابعة القراءة من حيث انتهى
+  adhkarGroup: text("adhkar_group").default(""),
+  adhkarIndex: integer("adhkar_index").default(0),
+  adhkarLeft: integer("adhkar_left").default(0),
   // الورد اليومي
   wirdTarget: integer("wird_target"), // عدد الآيات يوميًا
   wirdSurah: integer("wird_surah"), // موضع البداية

@@ -22,8 +22,11 @@ import {
   chooseLocation,
   chooseMethod,
   markWirdDone,
+  sendAdhkarAudio,
+  sendPrayerMonth,
   sendAdhkarItem,
   sendAdhkarMenu,
+  resumeAdhkar,
   sendBookmarks,
   sendCities,
   sendContinue,
@@ -115,8 +118,13 @@ async function handleCommand(chatId, command, options, message) {
       return sendDaily(chatId, options);
     case "reciters":
       return sendReciters(chatId, options);
-    case "prayer":
+    case "prayer": {
+      // /prayer month يعرض تقويم الشهر
+      if (/^(month|شهر|الشهر)$/i.test(String(command.args || "").trim())) {
+        return sendPrayerMonth(chatId, "", options);
+      }
       return sendPrayer(chatId, options);
+    }
     case "adhkar":
       return sendAdhkarMenu(chatId, options);
     case "menu":
@@ -442,6 +450,21 @@ export async function routeCallback(query) {
         const left = Number(rest[2]);
         await answer(left === 0 ? "✅ تم، ننتقل للذكر التالي" : " ");
         return sendAdhkarItem(chatId, rest[0], Number(rest[1]), left, options);
+      }
+
+      case "pmon": {
+        await answer();
+        return sendPrayerMonth(chatId, rest[0] || "", options);
+      }
+
+      case "za": {
+        await answer();
+        return sendAdhkarAudio(chatId, rest[0], Number(rest[1]), options);
+      }
+
+      case "zc": {
+        await answer("نكمل من حيث توقفت");
+        return resumeAdhkar(chatId, options);
       }
 
       case "zh": {

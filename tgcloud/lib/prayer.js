@@ -159,6 +159,45 @@ export async function getTimings(target, method = DEFAULT_METHOD, day) {
   return value;
 }
 
+/**
+ * مواقيت شهر كامل (أو أي شهر تختاره) لعرض التقويم.
+ * يعيد مصفوفة أيام: التاريخ الميلادي والهجري والمواقيت.
+ */
+export async function getCalendar(target, method = DEFAULT_METHOD, year, month) {
+  const query = targetQuery(target);
+  if (!query) return null;
+
+  const y = Number(year) || Number(nowInZone(target?.tz || "UTC").iso.slice(0, 4));
+  const m = Math.min(12, Math.max(1, Number(month) || 1));
+  const cacheKey = `cal|${query.key}|${y}-${m}|${method}`;
+  const hit = cache.get(cacheKey);
+  if (hit && hit.expires > Date.now()) return hit.value;
+
+  const path = target?.lat
+    ? `${PRAYER_API}/calendar/${y}/${m}?${query.q}&method=${method}`
+    : `${PRAYER_API}/calendarByCity/${y}/${m}?${query.q}&method=${method}`;
+
+  const res = await fetch(path, { headers: { "user-agent": "Gquranai-bot/3.3" } });
+  if (!res.ok) return null;
+
+  const body = await res.json();
+  const list = Array.isArray(body?.data) ? body.data : [];
+  if (!list.length) return null;
+
+  const value = list.map((day) => ({
+    readable: day?.date?.readable || "",
+    day: day?.date?.gregorian?.day || "",
+    month: day?.date?.gregorian?.month?.number || m,
+    year: day?.date?.gregorian?.year || y,
+    weekday: day?.date?.hijri?.weekday?.ar || "",
+    hijri: day?.date?.hijri?.day || "",
+    timings: day?.timings || {},
+  }));
+
+  cache.set(cacheKey, { value, expires: Date.now() + CACHE_TTL });
+  return value;
+}
+
 export function minutesOf(hhmm) {
   const [h, m] = String(hhmm || "0:0").split(":").map(Number);
   return h * 60 + m;

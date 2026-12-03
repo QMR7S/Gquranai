@@ -78,7 +78,7 @@ async function getCategory(id) {
     id: item.ID,
     text: String(item.ARABIC_TEXT || "").trim(),
     repeat: Math.max(1, Number(item.REPEAT) || 1),
-    audio: item.AUDIO || "",
+    audio: String(item.AUDIO || "").replace(/^http:/, "https:"),
   }));
 
   cache.set(id, { value: items, expires: Date.now() + CACHE_TTL });
@@ -105,6 +105,8 @@ async function getDaily(chapter) {
       audio: "",
       categoryId: `daily:${chapter}`,
       categoryTitle: "",
+      reference: String(item.reference || "").trim(),
+      bless: String(item.description || "").trim(),
       order: index,
     }))
     .filter((item) => item.text);

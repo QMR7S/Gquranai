@@ -35,6 +35,12 @@ export function escapeHtml(value = "") {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+/** يقصّ نصًا طويلًا عند حدّ الأحرف مع علامة اختصار. */
+export function truncate(value = "", limit = 160) {
+  const text = String(value).trim();
+  return text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}…` : text;
+}
+
 /** يقسّم نصًا طويلًا إلى رسائل لا تتجاوز حد تيليجرام. */
 export function chunkText(text, limit = MAX_MESSAGE) {
   const clean = String(text).trim();

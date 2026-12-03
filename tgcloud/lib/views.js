@@ -3,7 +3,7 @@ import { RECITERS, TAFSIRS, reciterName } from "./quran.js";
 import { SURAH_RECITERS, findSurahReciter } from "./reciters.js";
 import { ADHKAR_GROUPS } from "./adhkar.js";
 import { CITIES, METHODS, PRAYERS, compassLabel } from "./prayer.js";
-import { escapeHtml } from "./text.js";
+import { escapeHtml, truncate } from "./text.js";
 import {
   AUDIO_SOURCE_NAME,
   AUDIO_SOURCE_URL,
@@ -495,6 +495,51 @@ export function locationKeyboard() {
   };
 }
 
+const MONTH_NAMES = [
+  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+];
+
+export function prayerMonthText(label, year, month, days) {
+  const lines = [
+    `<b>📅 مواقيت ${MONTH_NAMES[month - 1]} ${year}</b>`,
+    `<i>${escapeHtml(label)} · التوقيت المحلي</i>`,
+    "",
+  ];
+
+  for (const day of days) {
+    const t = day.timings;
+    lines.push(
+      `${String(day.day).padStart(2, "0")} ${day.weekday ? `· ${escapeHtml(day.weekday)}` : ""} · ` +
+        `ف ${shortTime(t.Fajr)} · ظ ${shortTime(t.Dhuhr)} · ع ${shortTime(t.Asr)} · ` +
+        `م ${shortTime(t.Maghrib)} · ش ${shortTime(t.Isha)}`,
+    );
+  }
+
+  lines.push("", "<i>ف: الفجر · ظ: الظهر · ع: العصر · م: المغرب · ش: العشاء</i>");
+  return lines.join("\n");
+}
+
+export function prayerMonthKeyboard(year, month) {
+  const prev = month === 1 ? { y: year - 1, m: 12 } : { y: year, m: month - 1 };
+  const next = month === 12 ? { y: year + 1, m: 1 } : { y: year, m: month + 1 };
+
+  return {
+    inline_keyboard: [
+      [
+        { text: "⬅️ الشهر السابق", callback_data: `pmon:${prev.y}-${String(prev.m).padStart(2, "0")}` },
+        { text: "الشهر التالي ➡️", callback_data: `pmon:${next.y}-${String(next.m).padStart(2, "0")}` },
+      ],
+      [{ text: "🕌 المواقيت", callback_data: "pr" }, ...HOME_ROW],
+    ],
+  };
+}
+
+/** يحوّل 05:20 (+03) إلى 05:20. */
+function shortTime(value = "") {
+  return String(value).split(" ")[0];
+}
+
 export function prayerKeyboard(prefs) {
   return {
     inline_keyboard: [
@@ -506,7 +551,10 @@ export function prayerKeyboard(prefs) {
         { text: "🕌 تغيير المدينة", callback_data: "pc:1" },
         { text: "📍 تحديد موقعي", callback_data: "ploc" },
       ],
-      [{ text: "🧮 طريقة الحساب", callback_data: "pm" }],
+      [
+        { text: "🧮 طريقة الحساب", callback_data: "pm" },
+        { text: "📅 مواقيت الشهر", callback_data: "pmon" },
+      ],
       [
         { text: "📿 أذكار الصلاة", callback_data: "zg:salah" },
         { text: "🌙 وردي اليومي", callback_data: "wd" },
@@ -527,7 +575,28 @@ export const HOME_ROW = [
 
 /* ————— الأذكار ————— */
 
-export function adhkarGroupsKeyboard() {
+export function adhkarGroupsKeyboard(resume = null) {
+  if (resume?.group) {
+    const group = ADHKAR_GROUPS.find((g) => g.id === resume.group);
+    if (group) {
+      return {
+        inline_keyboard: [
+          [
+            {
+              text: `⏯ متابعة ${group.icon} ${group.name} (${Number(resume.index) + 1})`,
+              callback_data: "zc",
+            },
+          ],
+          ...adhkarGroupRows(),
+          HOME_ROW,
+        ],
+      };
+    }
+  }
+  return { inline_keyboard: [...adhkarGroupRows(), HOME_ROW] };
+}
+
+function adhkarGroupRows() {
   const rows = [];
   for (let i = 0; i < ADHKAR_GROUPS.length; i += 2) {
     rows.push(
@@ -537,8 +606,7 @@ export function adhkarGroupsKeyboard() {
       })),
     );
   }
-  rows.push(HOME_ROW);
-  return { inline_keyboard: rows };
+  return rows;
 }
 
 export const ADHKAR_INTRO = [
@@ -554,6 +622,10 @@ export function adhkarItemText(entry, index, total, left, groupName, categoryTit
   const done = repeat - remaining;
   const bar = "▰".repeat(done) + "▱".repeat(Math.max(0, repeat - done));
 
+  const extra = [];
+  if (entry.reference) extra.push(`📖 ${escapeHtml(entry.reference)}`);
+  if (entry.bless) extra.push(`<i>${escapeHtml(truncate(entry.bless, 180))}</i>`);
+
   return [
     `<b>${escapeHtml(groupName)}</b>${categoryTitle ? ` · <i>${escapeHtml(categoryTitle)}</i>` : ""}`,
     `<i>الذكر ${index + 1} من ${total}</i>`,
@@ -561,6 +633,7 @@ export function adhkarItemText(entry, index, total, left, groupName, categoryTit
     escapeHtml(entry.text),
     "",
     `${bar} <i>${remaining ? `بقي ${remaining} من ${repeat}` : "اكتمل العدّ"}</i>`,
+    ...(extra.length ? ["", ...extra] : []),
   ]
     .filter((line) => line !== "")
     .join("\n");
@@ -582,7 +655,7 @@ export function adhkarItemKeyboard(groupId, index, left, audioUrl, repeat = left
   nav.push({ text: "⏭ التالي", callback_data: `zk:${groupId}:${index + 1}:-1` });
   rows.push(nav);
 
-  if (audioUrl) rows.push([{ text: "🔊 سماع الذكر", url: audioUrl }]);
+  if (audioUrl) rows.push([{ text: "🔊 سماع الذكر", callback_data: `za:${groupId}:${index}` }]);
   rows.push([{ text: "« الأبواب", callback_data: "zh" }, ...HOME_ROW]);
   return { inline_keyboard: rows };
 }

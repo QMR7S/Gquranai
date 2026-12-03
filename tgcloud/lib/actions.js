@@ -27,6 +27,8 @@ import {
   citiesKeyboard,
   methodsKeyboard,
   prayerKeyboard,
+  prayerMonthKeyboard,
+  prayerMonthText,
   prayerText,
   qiblaLine,
   wirdKeyboard,
@@ -58,6 +60,7 @@ import {
 import {
   CITIES,
   findCity,
+  getCalendar,
   getTimings,
   methodForCountry,
   nextPrayer,
@@ -439,6 +442,34 @@ export async function sendPrayer(chatId, options = {}) {
   });
 }
 
+/** يعرض تقويم مواقيت شهر كامل، مع تنقّل بين الشهور. */
+export async function sendPrayerMonth(chatId, ym = "", options = {}) {
+  const prefs = await getPrefs(chatId);
+  if (!prefs.city && !prefs.lat) {
+    return sendPrayer(chatId, options);
+  }
+
+  const target = prefs.lat ? { lat: prefs.lat, lon: prefs.lon, tz: prefs.tz } : { city: prefs.city, tz: prefs.tz };
+  const [year, month] = String(ym).split("-").map(Number);
+  const current = nowInZone(prefs.tz || "UTC").iso.split("-").map(Number);
+
+  const y = year || current[0];
+  const m = month || current[1];
+  const days = await getCalendar(target, prefs.method, y, m);
+
+  if (!days) {
+    return send(chatId, "⚠️ تعذّر جلب تقويم الشهر الآن. حاول بعد قليل.", threadExtra(options.threadId));
+  }
+
+  const label = prefs.cityLabel || (prefs.lat ? "موقعك المرسل" : "مدينتك");
+  return sendParts(
+    chatId,
+    options.messageId,
+    splitMessage(prayerMonthText(label, y, m, days)),
+    { reply_markup: prayerMonthKeyboard(y, m), ...threadExtra(options.threadId) },
+  );
+}
+
 export async function sendCities(chatId, page = 1, options = {}) {
   return editOrSend(chatId, options.messageId, "🕌 اختر مدينتك:", {
     reply_markup: citiesKeyboard(page),
@@ -530,8 +561,9 @@ export async function chooseMethod(chatId, method, options = {}) {
 /* ————— الأذكار ————— */
 
 export async function sendAdhkarMenu(chatId, options = {}) {
+  const prefs = await getPrefs(chatId);
   return editOrSend(chatId, options.messageId, ADHKAR_INTRO, {
-    reply_markup: adhkarGroupsKeyboard(),
+    reply_markup: adhkarGroupsKeyboard({ group: prefs.adhkarGroup, index: prefs.adhkarIndex }),
     ...threadExtra(options.threadId),
   });
 }
@@ -551,6 +583,12 @@ export async function sendAdhkarItem(chatId, groupId, index, left, options = {})
   // left === 0 يعني أن العدّاد اكتمل: انتقل إلى الذكر التالي مباشرة.
   if (left !== undefined && left !== null && Number(left) === 0) {
     if (i + 1 >= total) {
+      await savePrefs(chatId, {
+        ...(await getPrefs(chatId)),
+        adhkarGroup: "",
+        adhkarIndex: 0,
+        adhkarLeft: 0,
+      }).catch(() => {});
       return editOrSend(chatId, options.messageId, [
         "✅ <b>أتممت أذكار هذا الباب</b>",
         "تقبّل الله منك، واجعلها عادة يومية.",
@@ -580,7 +618,48 @@ export async function sendAdhkarItem(chatId, groupId, index, left, options = {})
     ...threadExtra(options.threadId),
   };
 
+  // نحفظ الموضع ليستأنف المستخدم من حيث توقف.
+  await savePrefs(chatId, {
+    ...(await getPrefs(chatId)),
+    adhkarGroup: groupId,
+    adhkarIndex: i,
+    adhkarLeft: remaining,
+  }).catch(() => {});
+
   return sendParts(chatId, options.messageId, splitMessage(text), extra);
+}
+
+/** يستأنف آخر ذكر توقف عنده المستخدم. */
+export async function resumeAdhkar(chatId, options = {}) {
+  const prefs = await getPrefs(chatId);
+  if (!prefs.adhkarGroup || !findGroup(prefs.adhkarGroup)) {
+    return sendAdhkarMenu(chatId, options);
+  }
+  return sendAdhkarItem(chatId, prefs.adhkarGroup, prefs.adhkarIndex, prefs.adhkarLeft || undefined, options);
+}
+
+/** يرسل تسجيل الذكر الصوتي داخل تيليجرام بدل فتح رابط خارجي. */
+export async function sendAdhkarAudio(chatId, groupId, index, options = {}) {
+  const items = await getGroupItems(groupId);
+  const entry = items?.[Number(index) || 0];
+  if (!entry?.audio) {
+    return send(chatId, "⚠️ لا يوجد تسجيل صوتي لهذا الذكر.", threadExtra(options.threadId));
+  }
+
+  try {
+    return await api.sendAudio({
+      chat_id: chatId,
+      audio: entry.audio,
+      caption: `🔊 ${escapeHtml(findGroup(groupId)?.name || "ذكر")} · ${Number(index) + 1} من ${items.length}`,
+      parse_mode: "HTML",
+      title: findGroup(groupId)?.name || "ذكر",
+      performer: "حصن المسلم",
+      ...threadExtra(options.threadId),
+    });
+  } catch (error) {
+    console.warn("تعذر إرسال الذكر الصوتي:", error.message);
+    return send(chatId, "⚠️ تعذّر إرسال التسجيل الصوتي الآن.", threadExtra(options.threadId));
+  }
 }
 
 /* ————— الورد اليومي ————— */

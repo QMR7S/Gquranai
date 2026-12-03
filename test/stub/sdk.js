@@ -52,7 +52,7 @@ function fakeHisn(path) {
   if (idMatch) {
     const body = {
       "باب تجريبي": [
-        { ID: 1, ARABIC_TEXT: "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ", REPEAT: 1, AUDIO: "" },
+        { ID: 1, ARABIC_TEXT: "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ", REPEAT: 1, AUDIO: "https://www.hisnmuslim.com/audio/ar/99.mp3" },
         { ID: 2, ARABIC_TEXT: "اللَّهُمَّ بِكَ أَصْبَحْنَا", REPEAT: 3, AUDIO: "" },
       ],
     };
@@ -87,6 +87,26 @@ function baghdadClock() {
 }
 
 function fakePrayer(url) {
+  if (url.includes("/calendar")) {
+    const days = Array.from({ length: 30 }, (_, i) => ({
+      timings: {
+        Fajr: "05:20 (+03)",
+        Sunrise: "06:48 (+03)",
+        Dhuhr: "11:51 (+03)",
+        Asr: "14:36 (+03)",
+        Maghrib: "16:55 (+03)",
+        Isha: "18:17 (+03)",
+      },
+      date: {
+        readable: `${String(i + 1).padStart(2, "0")} Dec 2026`,
+        gregorian: { day: String(i + 1).padStart(2, "0"), month: { number: 12 }, year: "2026", weekday: { en: "Tuesday" } },
+        hijri: { day: String(i + 1), weekday: { ar: "الثلاثاء" } },
+      },
+    }));
+    const body = { code: 200, status: "OK", data: days };
+    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+  }
+
   const timings = {
     Fajr: baghdadClock(),
     Sunrise: "05:35",
