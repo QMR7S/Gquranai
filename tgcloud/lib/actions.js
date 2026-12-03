@@ -675,9 +675,9 @@ export async function sendImage(chatId, surahNumber, ayahNumber, options = {}) {
   );
 }
 
-export async function sendSurahPick(chatId, options = {}) {
+export async function sendSurahPick(chatId, page = 1, options = {}) {
   return editOrSend(chatId, options.messageId, "اختر سورة للاستماع إليها كاملة:", {
-    reply_markup: surahListKeyboard(1, "sg"),
+    reply_markup: surahListKeyboard(page, "sg"),
     ...threadExtra(options.threadId),
   });
 }

@@ -299,6 +299,7 @@ export async function routeCallback(query) {
 
       case "sp": {
         await answer();
+        if (rest[1] === "sg") return sendSurahPick(chatId, Number(rest[0]) || 1, options);
         return sendSurahList(chatId, Number(rest[0]) || 1, options);
       }
 
@@ -370,7 +371,7 @@ export async function routeCallback(query) {
 
       case "sl": {
         await answer();
-        return sendSurahPick(chatId, options);
+        return sendSurahPick(chatId, 1, options);
       }
 
       case "pr": {

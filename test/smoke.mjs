@@ -288,6 +288,9 @@ calls.length = 0;
 await routeCallback({ id: "cb-sl", data: "sl", message: { message_id: 9, chat } });
 assert.ok(JSON.stringify(calls.at(-1).params.reply_markup).includes("sg:"));
 calls.length = 0;
+await routeCallback({ id: "cb-sgp", data: "sp:2:sg", message: { message_id: 9, chat } });
+assert.ok(JSON.stringify(calls.at(-1).params.reply_markup).includes("sg:"), "تصفّح قائمة الاستماع يخرج منها");
+calls.length = 0;
 await routeCallback({ id: "cb-sg", data: "sg:112", message: { message_id: 9, chat } });
 assert.ok(calls.some((c) => c.method === "sendAudio"), "لم تُرسل السورة المختارة");
 

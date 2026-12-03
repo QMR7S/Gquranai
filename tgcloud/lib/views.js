@@ -192,9 +192,10 @@ export function surahListKeyboard(page = 1, action = "go") {
   }
 
   const nav = [];
-  if (current > 1) nav.push({ text: "« السابقة", callback_data: `sp:${current - 1}` });
+  const suffix = action === "sg" ? ":sg" : "";
+  if (current > 1) nav.push({ text: "« السابقة", callback_data: `sp:${current - 1}${suffix}` });
   nav.push({ text: `${current}/${pages}`, callback_data: "noop" });
-  if (current < pages) nav.push({ text: "التالية »", callback_data: `sp:${current + 1}` });
+  if (current < pages) nav.push({ text: "التالية »", callback_data: `sp:${current + 1}${suffix}` });
   rows.push(nav);
 
   return { inline_keyboard: rows };
