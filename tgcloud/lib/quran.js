@@ -60,6 +60,11 @@ export async function getAyah(surah, ayah, edition = DEFAULT_RECITER) {
   return request(`/ayah/${surah}:${ayah}/${edition}`);
 }
 
+/** نص سورة كاملة (كل آياتها) بنسخة نصية. */
+export async function getSurahText(surah, edition = "quran-uthmani") {
+  return request(`/surah/${surah}/${edition}`);
+}
+
 export async function getTafsir(surah, ayah, edition = "ar.muyassar") {
   return request(`/ayah/${surah}:${ayah}/${edition}`);
 }

@@ -18,8 +18,24 @@ import {
   renderSearchPage,
   send,
   sendAyahAudio,
+  chooseCity,
+  chooseLocation,
+  chooseMethod,
+  markWirdDone,
+  sendAdhkarItem,
+  sendAdhkarMenu,
   sendBookmarks,
+  sendCities,
   sendContinue,
+  sendImage,
+  sendMethods,
+  sendPrayer,
+  sendSurahAudioFromList,
+  sendSurahPick,
+  sendWird,
+  sendWirdTimes,
+  setWirdTarget,
+  setWirdTime,
   sendDaily,
   sendListen,
   sendRandom,
@@ -95,6 +111,12 @@ async function handleCommand(chatId, command, options, message) {
       return sendDaily(chatId, options);
     case "reciters":
       return sendReciters(chatId, options);
+    case "prayer":
+      return sendPrayer(chatId, options);
+    case "adhkar":
+      return sendAdhkarMenu(chatId, options);
+    case "wird":
+      return sendWird(chatId, options);
     case "settings":
       return sendSettings(chatId, options);
     case "continue":
@@ -134,6 +156,12 @@ async function handleButton(chatId, text, options) {
       return send(chatId, "أرسل الكلمة التي تريد البحث عنها في المصحف.", threadExtra(options.threadId));
     case "🎧 الاستماع":
       return sendListen(chatId, options);
+    case "🕌 المواقيت":
+      return sendPrayer(chatId, options);
+    case "📿 الأذكار":
+      return sendAdhkarMenu(chatId, options);
+    case "🌙 وردي اليومي":
+      return sendWird(chatId, options);
     case "⚙️ الإعدادات":
       return sendSettings(chatId, options);
     case "🔖 محفوظاتي":
@@ -167,6 +195,10 @@ export async function routeMessage(message) {
           threadExtra(options.threadId),
         );
       }
+    }
+
+    if (message.location?.latitude && message.location?.longitude) {
+      return chooseLocation(chatId, message.location.latitude, message.location.longitude, options);
     }
 
     const text = (message.text || "").trim();
@@ -307,6 +339,106 @@ export async function routeCallback(query) {
           default:
             return sendSettings(chatId, options);
         }
+      }
+
+
+      case "im": {
+        await answer("جارٍ توليد الصورة…");
+        return sendImage(chatId, Number(rest[0]), Number(rest[1]), options);
+      }
+
+      case "sg": {
+        await answer("جارٍ إرسال السورة…");
+        return sendSurahAudioFromList(chatId, Number(rest[0]), options);
+      }
+
+      case "sl": {
+        await answer();
+        return sendSurahPick(chatId, options);
+      }
+
+      case "pr": {
+        await answer();
+        return sendPrayer(chatId, options);
+      }
+
+      case "pc": {
+        await answer();
+        return sendCities(chatId, Number(rest[0]) || 1, options);
+      }
+
+      case "pcs": {
+        await answer("جارٍ جلب المواقيت…");
+        return chooseCity(chatId, rest.join(":"), options);
+      }
+
+      case "ploc": {
+        await answer();
+        return send(chatId, "📍 اضغط زر المشاركة (📎) ← الموقع، وأرسل موقعك الحالي لضبط المواقيت والقبلة بدقة.", threadExtra(options.threadId));
+      }
+
+      case "pm": {
+        await answer();
+        return sendMethods(chatId, options);
+      }
+
+      case "pms": {
+        await answer("تم تحديث طريقة الحساب");
+        return chooseMethod(chatId, Number(rest[0]), options);
+      }
+
+      case "pnotif": {
+        const prefs = await getPrefs(chatId);
+        await setPref(chatId, "prayNotif", prefs.prayNotif ? 0 : 1);
+        await answer(prefs.prayNotif ? "أُوقف التذكير" : "فُعّل تذكير الأذان");
+        return sendPrayer(chatId, options);
+      }
+
+      case "znotif": {
+        const prefs = await getPrefs(chatId);
+        await setPref(chatId, "adhkarNotif", prefs.adhkarNotif ? 0 : 1);
+        await answer(prefs.adhkarNotif ? "أُوقف تذكير الأذكار" : "فُعّل تذكير الأذكار");
+        return sendSettings(chatId, options);
+      }
+
+      case "zg": {
+        await answer();
+        return sendAdhkarItem(chatId, rest.join(":"), 0, undefined, options);
+      }
+
+      case "zk": {
+        await answer();
+        return sendAdhkarItem(chatId, rest[0], Number(rest[1]), Number(rest[2]), options);
+      }
+
+      case "zh": {
+        await answer();
+        return sendAdhkarMenu(chatId, options);
+      }
+
+      case "wd": {
+        await answer();
+        return sendWird(chatId, options);
+      }
+
+      case "wdc": {
+        await answer("سُجّل ورد اليوم");
+        return markWirdDone(chatId, options);
+      }
+
+      case "wdt": {
+        await answer();
+        return setWirdTarget(chatId, Number(rest[0]), options);
+      }
+
+      case "wdn": {
+        await answer();
+        return sendWirdTimes(chatId, options);
+      }
+
+      case "wds": {
+        await answer("تم");
+        return setWirdTime(chatId, rest.join(":"), options);
       }
 
       default:

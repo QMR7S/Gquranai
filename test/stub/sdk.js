@@ -39,6 +39,62 @@ export const api = new Proxy(
   },
 );
 
+function fakeHisn(path) {
+  if (path === "/api/ar/husn_ar.json") {
+    const items = [
+      { ID: 27, TITLE: "أذكار الصباح" },
+      { ID: 28, TITLE: "أذكار المساء" },
+    ];
+    const body = { EnglishNAME: "test", ARABIC_TEXT: items };
+    return { ok: true, status: 200, text: async () => "\uFEFF" + JSON.stringify(body) };
+  }
+  const idMatch = path.match(/^\/api\/ar\/(\d+)\.json$/);
+  if (idMatch) {
+    const body = {
+      "باب تجريبي": [
+        { ID: 1, ARABIC_TEXT: "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ", REPEAT: 1, AUDIO: "" },
+        { ID: 2, ARABIC_TEXT: "اللَّهُمَّ بِكَ أَصْبَحْنَا", REPEAT: 3, AUDIO: "" },
+      ],
+    };
+    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+  }
+  return { ok: false, status: 404, text: async () => "not found" };
+}
+
+function baghdadClock() {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Baghdad",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date());
+}
+
+function fakePrayer(url) {
+  const timings = {
+    Fajr: baghdadClock(),
+    Sunrise: "05:35",
+    Dhuhr: "12:05",
+    Asr: "15:30",
+    Maghrib: "18:34",
+    Isha: "20:02",
+    Imsak: "04:02",
+    Midnight: "23:40",
+    Firstthird: "21:50",
+    Lastthird: "01:30",
+  };
+  const body = {
+    code: 200,
+    status: "OK",
+    data: {
+      timings,
+      meta: { timezone: "Asia/Baghdad", method: { id: 3, name: "Muslim World League" } },
+      date: { readable: "03 Dec 2026", hijri: { date: "23-06-1448", day: "23", month: { ar: "جمادى الآخرة" }, year: "1448" } },
+    },
+  };
+  return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+}
+
 function fakeQuran(path) {
   const ayahMatch = path.match(/^\/ayah\/(\d+):(\d+)\/([\w.-]+)$/);
   if (ayahMatch) {
@@ -63,6 +119,23 @@ function fakeQuran(path) {
         audio: `https://cdn.islamic.network/quran/audio/128/${edition}/262.mp3`,
       },
     };
+  }
+
+  const surahMatch = path.match(/^\/surah\/(\d+)\/([\w.-]+)$/);
+  if (surahMatch) {
+    const [, surah, edition] = surahMatch;
+    const ayahs = [1, 2, 3].map((n) => ({
+      number: 1000 + n,
+      numberInSurah: n,
+      text: `آية ${n} من السورة ${surah}`,
+      surah: { number: Number(surah) },
+    }));
+    const body = {
+      code: 200,
+      status: "OK",
+      data: { number: Number(surah), ayahs, edition: { identifier: edition } },
+    };
+    return body;
   }
 
   if (path.startsWith("/search/")) {
@@ -103,6 +176,18 @@ export async function fetch(url, init = {}) {
     const headers = { get: (name) => (String(name).toLowerCase() === "content-length" ? String(size) : null) };
     if (init?.method === "HEAD") return { ok: true, status: 200, headers };
     return { ok: true, status: 200, headers, arrayBuffer: async () => new Uint8Array(size).buffer };
+  }
+  if (target.includes("hisnmuslim.com")) {
+    return fakeHisn(target.replace("https://www.hisnmuslim.com", ""));
+  }
+  if (target.includes("api.aladhan.com")) {
+    return fakePrayer(target);
+  }
+  if (target.includes("png.quran.ws")) {
+    if (init?.method === "HEAD") {
+      return { ok: true, status: 200, headers: { get: () => "130000" } };
+    }
+    return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(1024).buffer };
   }
   if (target.includes("api.telegram.org")) {
     return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };

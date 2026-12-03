@@ -1,9 +1,9 @@
 import { db } from "sdk";
 import { eq } from "sdk/db";
 import { users } from "../schema.js";
-import { DEFAULT_RECITER, DEFAULT_TAFSIR, DEFAULT_SURAH_RECITER } from "./config.js";
+import { DEFAULT_METHOD, DEFAULT_RECITER, DEFAULT_TAFSIR, DEFAULT_SURAH_RECITER } from "./config.js";
 
-const DEFAULTS = {
+export const DEFAULTS = {
   reciter: DEFAULT_RECITER,
   surahReciter: DEFAULT_SURAH_RECITER,
   tafsir: DEFAULT_TAFSIR,
@@ -11,17 +11,54 @@ const DEFAULTS = {
   lastAyah: 0,
   lastSearch: "",
   searchPage: 1,
+  city: "",
+  cityLabel: "",
+  lat: 0,
+  lon: 0,
+  tz: "",
+  method: DEFAULT_METHOD,
+  prayNotif: 0,
+  prayOffset: 0,
+  adhkarNotif: 0,
+  wirdTarget: 10,
+  wirdSurah: 1,
+  wirdAyah: 1,
+  wirdDay: "",
+  wirdDone: 0,
+  wirdStreak: 0,
+  wirdNotif: "",
 };
+
+function num(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
 
 function normalize(row) {
   return {
-    reciter: row?.reciter || DEFAULT_RECITER,
-    surahReciter: Number(row?.surahReciter) || DEFAULT_SURAH_RECITER,
-    tafsir: row?.tafsir || DEFAULT_TAFSIR,
-    lastSurah: Number(row?.lastSurah) || 0,
-    lastAyah: Number(row?.lastAyah) || 0,
+    reciter: row?.reciter || DEFAULTS.reciter,
+    surahReciter: num(row?.surahReciter, DEFAULTS.surahReciter),
+    tafsir: row?.tafsir || DEFAULTS.tafsir,
+    lastSurah: num(row?.lastSurah, 0),
+    lastAyah: num(row?.lastAyah, 0),
     lastSearch: row?.lastSearch || "",
-    searchPage: Number(row?.searchPage) || 1,
+    searchPage: num(row?.searchPage, 1),
+    city: row?.city || "",
+    cityLabel: row?.cityLabel || "",
+    lat: num(row?.lat, 0),
+    lon: num(row?.lon, 0),
+    tz: row?.tz || "",
+    method: num(row?.method, DEFAULT_METHOD),
+    prayNotif: num(row?.prayNotif, 0),
+    prayOffset: num(row?.prayOffset, 0),
+    adhkarNotif: num(row?.adhkarNotif, 0),
+    wirdTarget: num(row?.wirdTarget, DEFAULTS.wirdTarget),
+    wirdSurah: num(row?.wirdSurah, 1),
+    wirdAyah: num(row?.wirdAyah, 1),
+    wirdDay: row?.wirdDay || "",
+    wirdDone: num(row?.wirdDone, 0),
+    wirdStreak: num(row?.wirdStreak, 0),
+    wirdNotif: row?.wirdNotif || "",
   };
 }
 
@@ -40,18 +77,14 @@ export async function getPrefs(tgId) {
   }
 }
 
-async function save(tgId, prefs) {
+/** يحوّل صفًا من قاعدة البيانات إلى تفضيلات كاملة (يُستخدم في التذكيرات). */
+export function normalizeRow(row) {
+  return normalize(row);
+}
+
+export async function savePrefs(tgId, prefs) {
   if (!tgId) return prefs;
-  const values = {
-    tgId,
-    reciter: prefs.reciter,
-    surahReciter: prefs.surahReciter,
-    tafsir: prefs.tafsir,
-    lastSurah: prefs.lastSurah,
-    lastAyah: prefs.lastAyah,
-    lastSearch: prefs.lastSearch,
-    searchPage: prefs.searchPage,
-  };
+  const values = { tgId, ...prefs };
   const { tgId: _ignore, ...set } = values;
 
   await db
@@ -67,7 +100,7 @@ export async function setPref(tgId, key, value) {
   const next = { ...(await getPrefs(tgId)), [key]: value };
 
   try {
-    await save(tgId, next);
+    await savePrefs(tgId, next);
   } catch (error) {
     console.error("تعذر حفظ التفضيلات:", error.message);
   }
@@ -81,7 +114,7 @@ export async function rememberAyah(tgId, surah, ayah) {
   if (current.lastSurah === surah && current.lastAyah === ayah) return current;
 
   try {
-    return await save(tgId, { ...current, lastSurah: surah, lastAyah: ayah });
+    return await savePrefs(tgId, { ...current, lastSurah: surah, lastAyah: ayah });
   } catch (error) {
     console.error("تعذر حفظ موضع القراءة:", error.message);
     return current;
@@ -92,7 +125,7 @@ export async function rememberAyah(tgId, surah, ayah) {
 export async function rememberSearch(tgId, term, page = 1) {
   const current = await getPrefs(tgId);
   try {
-    return await save(tgId, { ...current, lastSearch: term, searchPage: page });
+    return await savePrefs(tgId, { ...current, lastSearch: term, searchPage: page });
   } catch (error) {
     console.error("تعذر حفظ حالة البحث:", error.message);
     return { ...current, lastSearch: term, searchPage: page };

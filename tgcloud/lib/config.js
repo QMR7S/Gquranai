@@ -15,4 +15,16 @@ export const SOURCE_URL = "https://alquran.cloud";
 export const AUDIO_SOURCE_NAME = "MP3Quran";
 export const AUDIO_SOURCE_URL = "https://mp3quran.net";
 
-export const BOT_VERSION = "2.0";
+export const BOT_VERSION = "3.0";
+
+// صور الآيات: رسم من مصحف المدينة (King Fahd Complex) بلا مفتاح.
+export const IMAGE_BASE = "https://png.quran.ws/api/v1/image";
+
+// الأذكار: حصن المسلم (أذكار وأدعية موثّقة مع عدد التكرار).
+export const HISN_INDEX_URL = "https://www.hisnmuslim.com/api/ar/husn_ar.json";
+export const HISN_CATEGORY_URL = "https://www.hisnmuslim.com/api/ar";
+export const HISN_SOURCE_URL = "https://www.hisnmuslim.com";
+
+// مواقيت الصلاة.
+export const PRAYER_API = "https://api.aladhan.com/v1";
+export const DEFAULT_METHOD = 3; // رابطة العالم الإسلامي

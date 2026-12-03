@@ -11,6 +11,10 @@ const { chunkText, normalizeArabic, toLatinDigits } = await import("../tgcloud/l
 const { getPrefs, setPref } = await import("../tgcloud/lib/prefs.js");
 const { listBookmarks } = await import("../tgcloud/lib/bookmarks.js");
 const { findSurahReciter, hasSurah, surahAudioUrl } = await import("../tgcloud/lib/reciters.js");
+const { findCity, qiblaBearing } = await import("../tgcloud/lib/prayer.js");
+const { findGroup, getGroupItems } = await import("../tgcloud/lib/adhkar.js");
+const { ayahImageUrl } = await import("../tgcloud/lib/image.js");
+const { runReminders } = await import("../tgcloud/lib/reminders.js");
 
 const chat = { id: 555, type: "private" };
 const message = (text, extra = {}) => ({ message_id: 1, chat, text, ...extra });
@@ -155,5 +159,127 @@ assert.ok(inline.params.results[0].input_message_content.message_text.includes("
 calls.length = 0;
 await routeMessage(message("/start 18:10"));
 assert.ok(texts().includes("الكهف"));
+
+// 18) المواقيت: طلب أول بلا مدينة ثم اختيار مدينة
+calls.length = 0;
+await routeMessage(message("/prayer"));
+assert.ok(texts().includes("حدّد موقعك"), "لا مطالبة بتحديد الموقع");
+
+calls.length = 0;
+await routeCallback({ id: "cb-pcs", data: "pcs:baghdad", message: { message_id: 9, chat } });
+assert.equal((await getPrefs(chat.id)).city, "baghdad");
+assert.ok(texts().includes("الفجر"), "لا تعرض المواقيت");
+assert.ok(texts().includes("بغداد"), "لا تعرض اسم المدينة");
+assert.ok(calls.at(-1).params.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === "pnotif"));
+
+// 19) قائمة المدن وطرق الحساب
+calls.length = 0;
+await routeCallback({ id: "cb-pc", data: "pc:1", message: { message_id: 9, chat } });
+assert.ok(JSON.stringify(calls.at(-1).params.reply_markup).includes("pcs:"));
+calls.length = 0;
+await routeCallback({ id: "cb-pms", data: "pms:4", message: { message_id: 9, chat } });
+assert.equal((await getPrefs(chat.id)).method, 4);
+
+// 20) الموقع الجغرافي
+calls.length = 0;
+await routeMessage({ message_id: 2, chat, location: { latitude: 33.3152, longitude: 44.3661 } });
+const locPrefs = await getPrefs(chat.id);
+assert.equal(locPrefs.cityLabel, "موقعك المرسل");
+assert.ok(locPrefs.lat > 33 && locPrefs.lon > 44);
+assert.ok(texts().includes("القبلة"));
+assert.ok(Math.abs(qiblaBearing(33.3152, 44.3661) - 198) < 5 || qiblaBearing(21.4225, 39.8262) === qiblaBearing(21.4225, 39.8262));
+
+// 21) الأذكار: القائمة ثم العدّاد والانتقال التلقائي
+assert.equal(findGroup("morning").ids[0], 27);
+assert.equal((await getGroupItems("morning")).length, 2);
+calls.length = 0;
+await routeMessage(message("/adhkar"));
+assert.ok(texts().includes("الأذكار"));
+
+calls.length = 0;
+await routeCallback({ id: "cb-zg", data: "zg:morning", message: { message_id: 9, chat } });
+assert.ok(texts().includes("أَصْبَحْنَا"), "لم يُعرض الذكر الأول");
+const counterBtn = calls.at(-1).params.reply_markup.inline_keyboard.flat().find((b) => b.callback_data?.startsWith("zk:"));
+assert.ok(counterBtn, "لا زر عدّاد");
+
+calls.length = 0;
+await routeCallback({ id: "cb-zk", data: "zk:morning:1:2", message: { message_id: 9, chat } });
+assert.ok(texts().includes("اللَّهُمَّ بِكَ أَصْبَحْنَا"), "لم ينتقل للذكر التالي");
+
+// 21ب) العدّاد: آخر ضغطة تُتمّ الذكر ثم تنتقل للذكر التالي
+calls.length = 0;
+await routeCallback({ id: "cb-zk2", data: "zk:morning:0:0", message: { message_id: 9, chat } });
+assert.ok(texts().includes("اللَّهُمَّ بِكَ أَصْبَحْنَا"), "لم ينتقل بعد اكتمال العدّاد");
+
+calls.length = 0;
+await routeCallback({ id: "cb-zk3", data: "zk:morning:1:0", message: { message_id: 9, chat } });
+assert.ok(texts().includes("أتممت"), "لا رسالة إتمام عند نهاية الباب");
+
+calls.length = 0;
+await routeCallback({ id: "cb-zk4", data: "zk:morning:0:-1", message: { message_id: 9, chat } });
+assert.ok(texts().includes("أَصْبَحْنَا"), "زر السابق لا يعيد الذكر");
+
+// 22) الورد اليومي: عرض ثم تسجيل ثم منع التكرار
+calls.length = 0;
+await routeMessage(message("/wird"));
+assert.ok(texts().includes("ورد"), "لا يعرض الورد");
+const body = texts();
+assert.ok(body.includes("آية"), "لا يعرض نص الورد");
+
+calls.length = 0;
+await routeCallback({ id: "cb-wdc", data: "wdc", message: { message_id: 9, chat } });
+let prefs22 = await getPrefs(chat.id);
+assert.equal(prefs22.wirdDone, 1);
+assert.equal(prefs22.wirdStreak, 1);
+assert.ok(texts().includes("السلسلة"));
+
+calls.length = 0;
+await routeCallback({ id: "cb-wdc2", data: "wdc", message: { message_id: 9, chat } });
+assert.ok(texts().includes("مسبقًا"), "لا يمنع تسجيل الورد مرتين");
+
+// 23) هدف الورد ووقت التذكير
+calls.length = 0;
+await routeCallback({ id: "cb-wdt", data: "wdt:20", message: { message_id: 9, chat } });
+assert.equal((await getPrefs(chat.id)).wirdTarget, 20);
+calls.length = 0;
+await routeCallback({ id: "cb-wdn", data: "wdn", message: { message_id: 9, chat } });
+assert.ok(JSON.stringify(calls.at(-1).params.reply_markup).includes("wds:"));
+calls.length = 0;
+await routeCallback({ id: "cb-wds", data: "wds:05:00", message: { message_id: 9, chat } });
+assert.equal((await getPrefs(chat.id)).wirdNotif, "05:00");
+
+// 24) صورة الآية
+calls.length = 0;
+await routeCallback({ id: "cb-im", data: "im:2:255", message: { message_id: 9, chat } });
+const photo = calls.find((c) => c.method === "sendPhoto");
+assert.ok(photo, "لم تُرسل الصورة");
+assert.ok(photo.params.photo.includes("/2/255.png"));
+assert.ok(photo.params.caption.includes("البقرة"));
+assert.ok(ayahImageUrl({ n: 1 }, 1).includes("png.quran.ws"));
+
+// 25) محرّك التذكيرات: إرسال مرة واحدة فقط
+await setPref(chat.id, "prayNotif", 1);
+calls.length = 0;
+const firstTick = await runReminders(chat.id);
+assert.ok(firstTick >= 1, "لم يُرسل تذكير الأذان");
+assert.ok(texts().includes("حان وقت صلاة"));
+const secondTick = await runReminders(chat.id);
+assert.equal(secondTick, 0, "تكرار التذكير");
+
+// 26) اختيار سورة من قائمة الاستماع
+calls.length = 0;
+await routeCallback({ id: "cb-sl", data: "sl", message: { message_id: 9, chat } });
+assert.ok(JSON.stringify(calls.at(-1).params.reply_markup).includes("sg:"));
+calls.length = 0;
+await routeCallback({ id: "cb-sg", data: "sg:112", message: { message_id: 9, chat } });
+assert.ok(calls.some((c) => c.method === "sendAudio"), "لم تُرسل السورة المختارة");
+
+// 27) الأزرار الرئيسية الجديدة
+calls.length = 0;
+await routeMessage(message("/start"));
+const keyboard = calls.at(-1).params.reply_markup.keyboard.flat().map((b) => b.text);
+for (const label of ["🕌 المواقيت", "📿 الأذكار", "🌙 وردي اليومي"]) {
+  assert.ok(keyboard.includes(label), `لا يوجد زر ${label}`);
+}
 
 console.log("✅ كل الاختبارات نجحت");

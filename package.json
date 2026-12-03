@@ -1,7 +1,7 @@
 {
   "name": "gquranai",
   "private": true,
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
   "description": "بوت القرآن الكريم على Telegram Serverless: آيات وتلاوات وتفسير وبحث ووضع مضمّن",
   "engines": {

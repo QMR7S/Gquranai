@@ -11,15 +11,27 @@ import {
   TAFSIRS,
 } from "./quran.js";
 import { findSurahReciter } from "./reciters.js";
-import { getPrefs, rememberAyah, rememberSearch } from "./prefs.js";
+import { getPrefs, rememberAyah, rememberSearch, savePrefs, setPref } from "./prefs.js";
 import { chunkText, escapeHtml } from "./text.js";
 import { deliverSurahAudio } from "./audio.js";
 import {
   ayahCaptionFooter,
   ayahKeyboard,
   ayahText,
+  adhkarGroupsKeyboard,
+  adhkarItemKeyboard,
+  adhkarItemText,
+  ADHKAR_INTRO,
   bookmarksKeyboard,
   bookmarksText,
+  citiesKeyboard,
+  methodsKeyboard,
+  prayerKeyboard,
+  prayerText,
+  qiblaLine,
+  wirdKeyboard,
+  wirdText,
+  wirdTimesKeyboard,
   COMMANDS,
   listenKeyboard,
   LISTEN_TEXT,
@@ -34,6 +46,22 @@ import {
   tafsirsKeyboard,
 } from "./views.js";
 import { countBookmarks, isBookmarked, listBookmarks } from "./bookmarks.js";
+import {
+  ADHKAR_GROUPS,
+  findGroup,
+  getGroupItems,
+  sourceNote,
+} from "./adhkar.js";
+import {
+  CITIES,
+  findCity,
+  getTimings,
+  nextPrayer,
+  nowInZone,
+  qiblaBearing,
+} from "./prayer.js";
+import { completeWird, mushafProgress, wirdPortion } from "./wird.js";
+import { sendAyahImage } from "./image.js";
 
 export const USAGE = [
   "لم أتعرف على المرجع.",
@@ -299,4 +327,258 @@ export async function setupBot() {
     console.warn("setMyDescription:", error.message);
   }
   return results;
+}
+
+/* ————— المواقيت ————— */
+
+function countdown(prefs, data) {
+  const now = nowInZone(data?.timezone || prefs.tz || "UTC");
+  const prayer = nextPrayer(data.timings, now.minutes);
+  const diff = Math.max(0, prayer.at - now.minutes);
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  const when = h ? `${h} ساعة و${m} دقيقة` : `${m} دقيقة`;
+  return `⏭ القادم: <b>${prayer.ar}</b> ${prayer.tomorrow ? "غدًا" : ""} بعد ${when} (${data.timings[prayer.key]})`;
+}
+
+export async function sendPrayer(chatId, options = {}) {
+  const prefs = await getPrefs(chatId);
+  if (!prefs.city && !(prefs.lat && prefs.lon)) {
+    return send(
+      chatId,
+      "🕌 <b>حدّد موقعك أولًا</b>\n\nاختر مدينتك من القائمة، أو أرسل موقعك من تيليجرام (📎 ← الموقع) لمواقيت أدق.",
+      { reply_markup: citiesKeyboard(1), ...threadExtra(options.threadId) },
+    );
+  }
+
+  const data = await getTimings(
+    { city: prefs.city, lat: prefs.lat, lon: prefs.lon, tz: prefs.tz },
+    prefs.method,
+  );
+
+  if (!data) {
+    return send(chatId, "⚠️ تعذّر جلب المواقيت الآن. حاول بعد قليل.", threadExtra(options.threadId));
+  }
+
+  const lines = [prayerText(prefs, data), "", countdown(prefs, data)];
+  if (prefs.lat && prefs.lon) lines.push(qiblaLine(qiblaBearing(prefs.lat, prefs.lon)));
+
+  return editOrSend(chatId, options.messageId, lines.join("\n"), {
+    reply_markup: prayerKeyboard(prefs),
+    ...threadExtra(options.threadId),
+  });
+}
+
+export async function sendCities(chatId, page = 1, options = {}) {
+  return editOrSend(chatId, options.messageId, "🕌 اختر مدينتك:", {
+    reply_markup: citiesKeyboard(page),
+    ...threadExtra(options.threadId),
+  });
+}
+
+export async function chooseCity(chatId, cityId, options = {}) {
+  const city = findCity(cityId);
+  if (!city) return send(chatId, "مدينة غير معروفة.", threadExtra(options.threadId));
+
+  const prefs = await getPrefs(chatId);
+  await savePrefs(chatId, {
+    ...prefs,
+    city: city.id,
+    cityLabel: city.ar,
+    lat: 0,
+    lon: 0,
+    tz: "",
+  });
+
+  return sendPrayer(chatId, options);
+}
+
+export async function chooseLocation(chatId, lat, lon, options = {}) {
+  const prefs = await getPrefs(chatId);
+  const data = await getTimings({ lat, lon }, prefs.method);
+
+  await savePrefs(chatId, {
+    ...prefs,
+    city: "",
+    cityLabel: "موقعك المرسل",
+    lat,
+    lon,
+    tz: data?.timezone || prefs.tz || "",
+  });
+
+  return sendPrayer(chatId, options);
+}
+
+export async function sendMethods(chatId, options = {}) {
+  const prefs = await getPrefs(chatId);
+  return editOrSend(chatId, options.messageId, "🧮 اختر طريقة حساب المواقيت:", {
+    reply_markup: methodsKeyboard(prefs.method),
+    ...threadExtra(options.threadId),
+  });
+}
+
+export async function chooseMethod(chatId, method, options = {}) {
+  await setPref(chatId, "method", Number(method));
+  return sendPrayer(chatId, options);
+}
+
+/* ————— الأذكار ————— */
+
+export async function sendAdhkarMenu(chatId, options = {}) {
+  return editOrSend(chatId, options.messageId, ADHKAR_INTRO, {
+    reply_markup: adhkarGroupsKeyboard(),
+    ...threadExtra(options.threadId),
+  });
+}
+
+export async function sendAdhkarItem(chatId, groupId, index, left, options = {}) {
+  const group = findGroup(groupId);
+  if (!group) return sendAdhkarMenu(chatId, options);
+
+  const items = await getGroupItems(groupId);
+  if (!items?.length) {
+    return send(chatId, "⚠️ تعذّر جلب الأذكار الآن. حاول بعد قليل.", threadExtra(options.threadId));
+  }
+
+  const total = items.length;
+  let i = Math.max(0, Math.min(Number(index) || 0, total - 1));
+
+  // left === 0 يعني أن العدّاد اكتمل: انتقل إلى الذكر التالي مباشرة.
+  if (left !== undefined && left !== null && Number(left) === 0) {
+    if (i + 1 >= total) {
+      return editOrSend(chatId, options.messageId, [
+        "✅ <b>أتممت أذكار هذا الباب</b>",
+        "تقبّل الله منك، واجعلها عادة يومية.",
+        "",
+        "يمكنك إعادة القراءة أو اختيار باب آخر.",
+      ].join("\n"), {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: "🔁 إعادة الباب", callback_data: `zg:${groupId}` }],
+            [{ text: "« الأبواب", callback_data: "zh" }],
+          ],
+        },
+        ...threadExtra(options.threadId),
+      });
+    }
+    i += 1;
+  }
+
+  const entry = items[i];
+  const remaining = left === undefined || left === null || Number(left) < 0
+    ? entry.repeat
+    : Math.min(Number(left), entry.repeat);
+
+  const text = adhkarItemText(entry, i, total, remaining, group.name);
+  const extra = {
+    reply_markup: adhkarItemKeyboard(groupId, i, remaining, entry.audio),
+    ...threadExtra(options.threadId),
+  };
+
+  if (options.messageId && options.edited !== false) {
+    try {
+      return await api.editMessageText({
+        chat_id: chatId,
+        message_id: options.messageId,
+        text,
+        parse_mode: "HTML",
+        link_preview_options: noPreview,
+        ...extra,
+      });
+    } catch {
+      // قد تكون الرسالة نفسها غير قابلة للتعديل.
+    }
+  }
+
+  return send(chatId, text, extra);
+}
+
+/* ————— الورد اليومي ————— */
+
+export async function sendWird(chatId, options = {}) {
+  const prefs = await getPrefs(chatId);
+  let parts = [];
+  try {
+    parts = await wirdPortion(prefs);
+  } catch (error) {
+    console.warn("تعذر جلب ورد اليوم:", error.message);
+  }
+
+  const header = wirdText(prefs, parts);
+  const progress = `📊 تقدّمك في المصحف: <b>${mushafProgress(prefs)}%</b>`;
+  const body = `${header}\n${progress}`;
+
+  const chunks = chunkText(body);
+  for (const [i, part] of chunks.entries()) {
+    const last = i === chunks.length - 1;
+    await send(chatId, part, last ? { reply_markup: wirdKeyboard(prefs), ...threadExtra(options.threadId) } : threadExtra(options.threadId));
+  }
+}
+
+export async function markWirdDone(chatId, options = {}) {
+  const result = await completeWird(chatId);
+  if (result.already) {
+    return send(chatId, "✅ سجّلت ورد اليوم مسبقًا. تقبّل الله.", threadExtra(options.threadId));
+  }
+
+  return send(
+    chatId,
+    [
+      "✅ <b>تم تسجيل ورد اليوم</b>",
+      `🔥 السلسلة: <b>${result.streak}</b> يوم متتابع`,
+      `🎯 ورد الغد يبدأ من: <b>${getSurah(result.prefs.wirdSurah)?.ar || ""} — الآية ${result.prefs.wirdAyah}</b>`,
+      `📊 تقدّمك في المصحف: <b>${mushafProgress(result.prefs)}%</b>`,
+    ].join("\n"),
+    { reply_markup: wirdKeyboard(result.prefs), ...threadExtra(options.threadId) },
+  );
+}
+
+export async function sendWirdTimes(chatId, options = {}) {
+  return editOrSend(chatId, options.messageId, "⏰ اختر وقت تذكير الورد اليومي:", {
+    reply_markup: wirdTimesKeyboard(),
+    ...threadExtra(options.threadId),
+  });
+}
+
+export async function setWirdTime(chatId, time, options = {}) {
+  const value = time === "off" ? "" : String(time);
+  const prefs = await setPref(chatId, "wirdNotif", value);
+  const text = value
+    ? `⏰ سيصلك تذكير الورد يوميًا في <b>${value}</b>.`
+    : "🔕 أُوقف تذكير الورد.";
+  return send(chatId, text, { reply_markup: wirdKeyboard(prefs), ...threadExtra(options.threadId) });
+}
+
+export async function setWirdTarget(chatId, target, options = {}) {
+  const value = Math.max(1, Math.min(Number(target) || 10, 30));
+  const prefs = await setPref(chatId, "wirdTarget", value);
+  return editOrSend(chatId, options.messageId, `🌙 هدف الورد: <b>${value}</b> آية يوميًا.`, {
+    reply_markup: wirdKeyboard(prefs),
+    ...threadExtra(options.threadId),
+  });
+}
+
+/* ————— صورة الآية ————— */
+
+export async function sendImage(chatId, surahNumber, ayahNumber, options = {}) {
+  const meta = getSurah(surahNumber);
+  if (!meta) return send(chatId, USAGE, threadExtra(options.threadId));
+
+  try {
+    return await sendAyahImage(chatId, meta, ayahNumber, options.threadId);
+  } catch (error) {
+    console.warn("تعذر إرسال الصورة:", error.message);
+    return send(chatId, "⚠️ تعذّر توليد صورة الآية الآن.", threadExtra(options.threadId));
+  }
+}
+
+export async function sendSurahPick(chatId, options = {}) {
+  return editOrSend(chatId, options.messageId, "اختر سورة للاستماع إليها كاملة:", {
+    reply_markup: surahListKeyboard(1, "sg"),
+    ...threadExtra(options.threadId),
+  });
+}
+
+export async function sendSurahAudioFromList(chatId, surahNumber, options = {}) {
+  return sendSurahAudio(chatId, surahNumber, options);
 }
