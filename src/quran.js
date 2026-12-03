@@ -1,0 +1,182 @@
+import { API_BASE, DEFAULT_RECITER } from "./config.js";
+import { SURAHS, SURAH_ALIASES, TOTAL_AYAHS, getSurah } from "./surahs.js";
+import { normalizeArabic, toLatinDigits } from "./text.js";
+
+const CACHE_TTL = 1000 * 60 * 60 * 3;
+const cache = new Map();
+
+export class QuranError extends Error {}
+
+async function request(path) {
+  const hit = cache.get(path);
+  if (hit && hit.expires > Date.now()) return hit.value;
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { "user-agent": "Gquranai-bot/1.0" },
+  });
+  if (!res.ok) throw new QuranError(`فشل الاتصال بمصدر البيانات (${res.status})`);
+
+  const body = await res.json();
+  if (body.code !== 200 || !body.data) {
+    throw new QuranError(body.status || "استجابة غير صالحة من مصدر البيانات");
+  }
+
+  cache.set(path, { value: body.data, expires: Date.now() + CACHE_TTL });
+  return body.data;
+}
+
+/** قرّاء التلاوة المتاحون. */
+export const RECITERS = [
+  { id: "ar.alafasy", name: "مشاري العفاسي" },
+  { id: "ar.husary", name: "محمود خليل الحصري" },
+  { id: "ar.minshawi", name: "محمد صديق المنشاوي" },
+  { id: "ar.abdulbasitmurattal", name: "عبد الباسط عبد الصمد" },
+  { id: "ar.mahermuaiqly", name: "ماهر المعيقلي" },
+  { id: "ar.shaatree", name: "أبو بكر الشاطري" },
+  { id: "ar.abdurrahmaansudais", name: "عبد الرحمن السديس" },
+  { id: "ar.hudhaify", name: "علي بن عبد الرحمن الحذيفي" },
+  { id: "ar.ahmedajamy", name: "أحمد بن علي العجمي" },
+  { id: "ar.yasseraldossari", name: "ياسر الدوسري" },
+];
+
+export const TAFSIRS = [
+  { id: "ar.muyassar", name: "التفسير الميسر" },
+  { id: "ar.jalalayn", name: "تفسير الجلالين" },
+  { id: "ar.qurtubi", name: "تفسير القرطبي" },
+  { id: "ar.waseet", name: "التفسير الوسيط" },
+];
+
+export function reciterName(id) {
+  return RECITERS.find((r) => r.id === id)?.name || "مشاري العفاسي";
+}
+
+export function isValidReciter(id) {
+  return RECITERS.some((r) => r.id === id);
+}
+
+/** آية واحدة مع النص والتلاوة. */
+export async function getAyah(surah, ayah, edition = DEFAULT_RECITER) {
+  return request(`/ayah/${surah}:${ayah}/${edition}`);
+}
+
+/** السورة كاملة (نص فقط، بلا صوت) مع بيانات الآيات. */
+export async function getSurahText(surah, edition = "quran-uthmani") {
+  return request(`/surah/${surah}/${edition}`);
+}
+
+export async function getTafsir(surah, ayah, edition = "ar.muyassar") {
+  return request(`/ayah/${surah}:${ayah}/${edition}`);
+}
+
+/** بحث نصي في المصحف. يعيد أول limit نتيجة. */
+export async function searchAyahs(term, limit = 5) {
+  const q = encodeURIComponent(term.trim());
+  if (!q) return { count: 0, matches: [] };
+  const data = await request(`/search/${q}/all/quran-simple`);
+  return { count: data.count, matches: (data.matches || []).slice(0, limit) };
+}
+
+/**
+ * يبحث عن رقم سورة من اسم عربي أو إنجليزي أو رقم.
+ */
+export function findSurah(query) {
+  if (query === null || query === undefined) return null;
+  const raw = toLatinDigits(String(query)).trim();
+  if (!raw) return null;
+
+  const asNumber = Number(raw);
+  if (Number.isInteger(asNumber) && asNumber >= 1 && asNumber <= 114) {
+    return getSurah(asNumber);
+  }
+
+  let q = normalizeArabic(raw).replace(/^سوره\s+/, "").trim();
+  const alias = SURAH_ALIASES[q];
+  if (alias) return getSurah(alias);
+
+  const bare = q.replace(/^ال/, "");
+  const exact = SURAHS.find(
+    (s) =>
+      normalizeArabic(s.ar) === q ||
+      normalizeArabic(s.ar).replace(/^ال/, "") === bare ||
+      normalizeArabic(s.en) === q,
+  );
+  if (exact) return exact;
+
+  const partial = SURAHS.find((s) => normalizeArabic(s.ar).startsWith(q) && q.length >= 3);
+  return partial || null;
+}
+
+/** أسماء بديلة لآيات مشهورة. */
+const AYAH_ALIASES = {
+  "ايه الكرسي": [2, 255],
+  "ايه النور": [24, 35],
+  "خواتيم البقره": [2, 285],
+};
+
+/**
+ * يحلل مرجعًا مثل "2:255" أو "البقرة 255" أو "الكهف".
+ * يعيد {surah, ayah} أو null.
+ */
+export function parseReference(raw) {
+  if (!raw) return null;
+  let text = toLatinDigits(String(raw)).trim();
+  if (!text) return null;
+
+  const alias = AYAH_ALIASES[normalizeArabic(text)];
+  if (alias) return { surah: alias[0], ayah: alias[1] };
+
+  text = text
+    .replace(/^(سورة|سوره)\s+/i, "")
+    .replace(/الآية|الايه|آية|ايه/gi, " ")
+    .replace(/[:\-–،,]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const twoNumbers = text.match(/^(\d{1,3})\s+(\d{1,3})$/);
+  if (twoNumbers) {
+    const surah = Number(twoNumbers[1]);
+    const ayah = Number(twoNumbers[2]);
+    return validateRef(surah, ayah);
+  }
+
+  const nameAndAyah = text.match(/^(.+?)\s+(\d{1,3})$/);
+  if (nameAndAyah) {
+    const surah = findSurah(nameAndAyah[1]);
+    if (surah) return validateRef(surah.n, Number(nameAndAyah[2]));
+  }
+
+  const onlySurah = findSurah(text);
+  if (onlySurah) return { surah: onlySurah.n, ayah: 1 };
+
+  return null;
+}
+
+function validateRef(surah, ayah) {
+  const meta = getSurah(surah);
+  if (!meta) return null;
+  if (!Number.isInteger(ayah) || ayah < 1 || ayah > meta.ayahs) return null;
+  return { surah, ayah };
+}
+
+/** آية عشوائية (1..6236). */
+export function randomAyahNumber() {
+  return Math.floor(Math.random() * TOTAL_AYAHS) + 1;
+}
+
+/** يحوّل الرقم العام للآية (1..6236) إلى سورة وآية. */
+export function globalToRef(globalNumber) {
+  let remaining = Number(globalNumber);
+  for (const s of SURAHS) {
+    if (remaining <= s.ayahs) return { surah: s.n, ayah: remaining };
+    remaining -= s.ayahs;
+  }
+  return { surah: 1, ayah: 1 };
+}
+
+/** آية اليوم: ثابتة خلال اليوم وتتغير كل يوم. */
+export function dailyAyahNumber(date = new Date()) {
+  const key = date.toISOString().slice(0, 10);
+  let hash = 0;
+  for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) % 100000;
+  return (hash % TOTAL_AYAHS) + 1;
+}

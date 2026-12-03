@@ -1,0 +1,26 @@
+{
+  "name": "gquranai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "بوت تيليجرام للقرآن الكريم: آيات، تلاوات، تفسير، بحث، ووضع مضمّن",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node test/smoke.mjs"
+  },
+  "keywords": [
+    "telegram",
+    "bot",
+    "quran",
+    "arabic"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  }
+}
