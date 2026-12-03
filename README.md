@@ -35,30 +35,46 @@ tgcloud/
 
 ```bash
 pkg update -y && pkg upgrade -y
-pkg install -y nodejs git
+pkg install -y nodejs git gh npm
 
 node -v          # يجب أن يكون 18 أو أحدث
-git clone https://github.com/QMR7S/Gquranai.git ~/Gquranai
+npm -v           # إن لم يظهر، أعد تثبيت npm
+
+# المصادقة على GitHub: المستودع خاص، وكلمة السر لم تعد مقبولة
+gh auth login            # GitHub.com ← HTTPS ← Login with a web browser أو الصق PAT
+gh auth setup-git
+
+gh repo clone QMR7S/Gquranai ~/Gquranai
 cd ~/Gquranai
 npm install
+npx --no-install tgcloud --version   # يجب أن يظهر 0.2.x
 ```
+
+بدون `gh` استخدم توكن GitHub شخصيًا (PAT) في الاستنساخ مباشرة:
+
+```bash
+git clone https://<TOKEN>@github.com/QMR7S/Gquranai.git ~/Gquranai
+git config --global credential.helper store
+```
+
+مهم: نفّذ أوامر `tgcloud` من داخل مجلد المشروع وبالنسخة المحلية `npx --no-install tgcloud`، وإلا فقد يحمّل npx حزمة أخرى باسم `tgcloud`.
 
 ### ربط البوت بالمنصة (مرة واحدة)
 
 ```bash
 cd ~/Gquranai
-npx tgcloud login
+npx --no-install tgcloud login
 # الصق CLI Access token من BotFather، ثم Enter
-npx tgcloud status
+npx --no-install tgcloud status
 ```
 
 ### النشر الأول
 
 ```bash
 cd ~/Gquranai
-npx tgcloud push          # يرفع المعالجات ويضبط الـwebhook
-npx tgcloud migrate       # ينشئ جدول users (تفاعلي، وافق على التغييرات)
-npx tgcloud webhook       # تحقق من حالة الـwebhook
+npx --no-install tgcloud push          # يرفع المعالجات ويضبط الـwebhook
+npx --no-install tgcloud migrate       # ينشئ جدول users (تفاعلي، وافق على التغييرات)
+npx --no-install tgcloud webhook       # تحقق من حالة الـwebhook
 ```
 
 بعدها افتح البوت وأرسل `/start`.
@@ -68,9 +84,9 @@ npx tgcloud webhook       # تحقق من حالة الـwebhook
 ```bash
 cd ~/Gquranai
 npm test                  # اختبار محلي سريع، بلا شبكة ولا توكن
-npx tgcloud status
-npx tgcloud push
-npx tgcloud webhook sync --drop-pending
+npx --no-install tgcloud status
+npx --no-install tgcloud push
+npx --no-install tgcloud webhook sync --drop-pending
 ```
 
 `migrate` تلزم فقط عند تغيير `tgcloud/schema.js`.
