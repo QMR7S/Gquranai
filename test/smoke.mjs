@@ -266,7 +266,9 @@ calls.length = 0;
 await routeCallback({ id: "cb-im", data: "im:2:255", message: { message_id: 9, chat } });
 const photo = calls.find((c) => c.method === "sendPhoto");
 assert.ok(photo, "لم تُرسل الصورة");
-assert.ok(photo.params.photo.includes("/2/255.png"));
+assert.equal(photo.params.photo.__kind, "inputFile", "الصورة تُرفع كبايتات لا كرابط");
+assert.ok(photo.params.photo.name.includes("2-255"));
+assert.ok(photo.params.photo.bytes.byteLength > 0);
 assert.ok(photo.params.caption.includes("البقرة"));
 assert.ok(ayahImageUrl({ n: 1 }, 1).includes("png.quran.ws"));
 
@@ -294,5 +296,47 @@ const keyboard = calls.at(-1).params.reply_markup.keyboard.flat().map((b) => b.t
 for (const label of ["🕌 المواقيت", "📿 الأذكار", "🌙 وردي اليومي"]) {
   assert.ok(keyboard.includes(label), `لا يوجد زر ${label}`);
 }
+
+// 28) تحسينات 3.1: التأخير، القائمة، إخفاء الأزرار، أمر الصورة
+calls.length = 0;
+await routeCallback({ id: "cb-poff", data: "poff:10", message: { message_id: 9, chat } });
+assert.equal((await getPrefs(chat.id)).prayOffset, 10);
+assert.ok(texts().includes("القادم"));
+
+calls.length = 0;
+await routeCallback({ id: "cb-menu", data: "menu", message: { message_id: 9, chat } });
+assert.ok(calls.at(-1).params.reply_markup.keyboard.length >= 6, "لا تعيد لوحة الأزرار");
+
+calls.length = 0;
+await routeCallback({ id: "cb-hide", data: "hide", message: { message_id: 9, chat } });
+assert.equal(calls.at(-1).params.reply_markup.remove_keyboard, true);
+calls.length = 0;
+await routeMessage(message("/menu"));
+assert.ok(calls.at(-1).params.reply_markup.keyboard.length >= 6, "أمر /menu لا يعيد الأزرار");
+
+calls.length = 0;
+await routeMessage(message("/image 2:255"));
+assert.ok(calls.some((c) => c.method === "sendPhoto"), "أمر /image لا يرسل صورة");
+
+// 29) عدّاد بشريط تقدّم ومعاينة
+calls.length = 0;
+await routeCallback({ id: "cb-zbar", data: "zk:morning:1:2", message: { message_id: 9, chat } });
+const barText = texts();
+assert.ok(barText.includes("▰") || barText.includes("▱"), "لا شريط تقدّم");
+assert.ok(barText.includes("بقي 2 من 3"), "لا يعرض المتبقي");
+
+// 30) هدف الورد نسبي والتفسير التلقائي لطريقة الحساب
+calls.length = 0;
+const beforeTarget = (await getPrefs(chat.id)).wirdTarget;
+await routeCallback({ id: "cb-wdp", data: "wdt:+5", message: { message_id: 9, chat } });
+assert.equal((await getPrefs(chat.id)).wirdTarget, Math.min(beforeTarget + 5, 30));
+
+await routeCallback({ id: "cb-pm3", data: "pms:3", message: { message_id: 9, chat } });
+calls.length = 0;
+await routeCallback({ id: "cb-cairo", data: "pcs:cairo", message: { message_id: 9, chat } });
+assert.equal((await getPrefs(chat.id)).method, 5, "طريقة حساب مصر لم تُقترح");
+
+// 31) البحث عن مدينة عراقية أخرى
+assert.equal(findCity("halabja").ar, "حلبجة");
 
 console.log("✅ كل الاختبارات نجحت");

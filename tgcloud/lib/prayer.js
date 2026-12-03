@@ -21,6 +21,7 @@ export const CITIES = [
   { id: "diwaniyah", ar: "الديوانية", city: "Diwaniyah", country: "Iraq" },
   { id: "samawah", ar: "السماوة", city: "Samawah", country: "Iraq" },
   { id: "dohuk", ar: "دهوك", city: "Dohuk", country: "Iraq" },
+  { id: "halabja", ar: "حلبجة", city: "Halabja", country: "Iraq" },
   { id: "makkah", ar: "مكة المكرمة", city: "Makkah", country: "Saudi Arabia" },
   { id: "madinah", ar: "المدينة المنورة", city: "Madinah", country: "Saudi Arabia" },
   { id: "riyadh", ar: "الرياض", city: "Riyadh", country: "Saudi Arabia" },
@@ -50,6 +51,17 @@ export const CITIES = [
   { id: "kualalumpur", ar: "كوالالمبور", city: "Kuala Lumpur", country: "Malaysia" },
   { id: "jakarta", ar: "جاكرتا", city: "Jakarta", country: "Indonesia" },
 ];
+
+/** طريقة الحساب الأنسب لكل بلد، تُقترح عند اختيار المدينة. */
+export function methodForCountry(country = "") {
+  const c = String(country).toLowerCase();
+  if (c.includes("saudi")) return 4;
+  if (c.includes("egypt")) return 5;
+  if (c.includes("turkey")) return 13;
+  if (/emirates|qatar|kuwait|bahrain|yemen|oman/.test(c)) return 8;
+  if (/united states|canada/.test(c)) return 2;
+  return DEFAULT_METHOD;
+}
 
 export const METHODS = [
   { id: 3, name: "رابطة العالم الإسلامي" },

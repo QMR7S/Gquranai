@@ -204,7 +204,14 @@ export async function fetch(url, init = {}) {
   };
 }
 
-export const InputFile = class {};
+export const InputFile = class {
+  constructor(bytes, name, options = {}) {
+    this.bytes = bytes;
+    this.name = name;
+    this.type = options.type;
+    this.__kind = "inputFile";
+  }
+};
 export const EndpointError = class extends Error {};
 export const FormData = globalThis.FormData;
 export const console = globalThis.console;

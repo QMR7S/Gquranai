@@ -28,8 +28,11 @@ import {
   sendCities,
   sendContinue,
   sendImage,
+  setPrayOffset,
   sendMethods,
   requestLocation,
+  hideKeyboard,
+  sendMenu,
   sendPrayer,
   sendSurahAudioFromList,
   sendSurahPick,
@@ -116,6 +119,15 @@ async function handleCommand(chatId, command, options, message) {
       return sendPrayer(chatId, options);
     case "adhkar":
       return sendAdhkarMenu(chatId, options);
+    case "menu":
+      return sendMenu(chatId, options);
+    case "keyboard":
+      return sendMenu(chatId, options);
+    case "image": {
+      const ref = parseReference(command.args);
+      if (!ref) return send(chatId, "اكتب: /image 2:255", threadExtra(options.threadId));
+      return sendImage(chatId, ref.surah, ref.ayah, options);
+    }
     case "wird": {
       const time = command.args.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
       if (time) return setWirdTime(chatId, `${time[1].padStart(2, "0")}:${time[2]}`, options);
@@ -391,6 +403,21 @@ export async function routeCallback(query) {
         return chooseMethod(chatId, Number(rest[0]), options);
       }
 
+      case "poff": {
+        await answer("تم");
+        return setPrayOffset(chatId, Number(rest[0]), options);
+      }
+
+      case "menu": {
+        await answer();
+        return sendMenu(chatId, options);
+      }
+
+      case "hide": {
+        await answer("أخفيت الأزرار");
+        return hideKeyboard(chatId, options);
+      }
+
       case "pnotif": {
         const prefs = await getPrefs(chatId);
         await setPref(chatId, "prayNotif", prefs.prayNotif ? 0 : 1);
@@ -411,8 +438,9 @@ export async function routeCallback(query) {
       }
 
       case "zk": {
-        await answer();
-        return sendAdhkarItem(chatId, rest[0], Number(rest[1]), Number(rest[2]), options);
+        const left = Number(rest[2]);
+        await answer(left === 0 ? "✅ تم، ننتقل للذكر التالي" : " ");
+        return sendAdhkarItem(chatId, rest[0], Number(rest[1]), left, options);
       }
 
       case "zh": {
@@ -432,7 +460,7 @@ export async function routeCallback(query) {
 
       case "wdt": {
         await answer();
-        return setWirdTarget(chatId, Number(rest[0]), options);
+        return setWirdTarget(chatId, rest[0], options);
       }
 
       case "wdn": {

@@ -38,6 +38,8 @@ export const COMMANDS = [
   { command: "prayer", description: "مواقيت الصلاة والموقع" },
   { command: "adhkar", description: "الأذكار مع عدّاد التكرار" },
   { command: "wird", description: "الورد اليومي" },
+  { command: "image", description: "صورة آية: /image 2:255" },
+  { command: "menu", description: "إظهار الأزرار الرئيسية" },
   { command: "save", description: "حفظ الآية الحالية" },
   { command: "bookmarks", description: "الآيات المحفوظة" },
   { command: "settings", description: "إعدادات القارئ والتفسير" },
@@ -61,6 +63,8 @@ export const WELCOME = [
   "/prayer — مواقيت الصلاة حسب موقعك",
   "/adhkar — الأذكار مع عدّاد التكرار",
   "/wird — وردك اليومي",
+  "/image 2:255 — صورة الآية",
+  "/menu — إظهار الأزرار الرئيسية",
   "/bookmarks — الآيات المحفوظة",
   "/settings — القارئ والتفسير",
   "/random — آية عشوائية",
@@ -96,6 +100,7 @@ export const HELP = [
   "📚 السور — قائمة السور الـ114.",
   "🔍 بحث — البحث عن كلمة مع تصفّح النتائج.",
   "⚙️ الإعدادات — قارئ الآية، قارئ السورة، والتفسير.",
+  "/menu — إرجاع الأزرار إن اختفت، و⌨️ إخفاء الأزرار عند الحاجة.",
   "",
   "<b>في المجموعات:</b> البوت يعمل داخل مواضيع المجموعات (Forum Topics).",
   "",
@@ -126,17 +131,17 @@ export function ayahKeyboard(meta, ayah, textData, state = {}) {
       { text: "📜 تفسير", callback_data: `tx:${meta.n}:${ayah}` },
       { text: state.bookmarked ? "✅ محفوظة" : "🔖 حفظ", callback_data: `bs:${meta.n}:${ayah}` },
     ],
+    [
+      { text: "🖼 صورة", callback_data: `im:${meta.n}:${ayah}` },
+      { text: "🔗 مشاركة", switch_inline_query: `${meta.n}:${ayah}` },
+    ],
     [{ text: "🎧 السورة كاملة", callback_data: `sa:${meta.n}` }],
   ];
 
-  const tools = [];
   const verse = String(textData?.text || "").trim();
   if (verse && verse.length <= 240) {
-    tools.push({ text: "📋 نسخ", copy_text: { text: verse } });
+    rows[1].push({ text: "📋 نسخ", copy_text: { text: verse } });
   }
-  tools.push({ text: "🖼 صورة", callback_data: `im:${meta.n}:${ayah}` });
-  tools.push({ text: "🔗 مشاركة", switch_inline_query: `${meta.n}:${ayah}` });
-  rows.push(tools);
 
   const nav = [];
   if (ayah > 1) nav.push({ text: "⬅️ السابق", callback_data: `go:${meta.n}:${ayah - 1}` });
@@ -149,9 +154,9 @@ export function ayahKeyboard(meta, ayah, textData, state = {}) {
 
 export function ayahText(meta, ayahData) {
   return [
-    `<b>سورة ${meta.ar} • الآية ${ayahData.numberInSurah ?? ""}</b>`,
-    `<i>الجزء ${ayahData.juz} • الصفحة ${ayahData.page} • ${meta.place}</i>`,
-    "",
+    `<b>سورة ${meta.ar}</b> · الآية ${ayahData.numberInSurah ?? ""}`,
+    `<i>الجزء ${ayahData.juz} · الصفحة ${ayahData.page} · ${meta.place}</i>`,
+    "──────────",
     `﴿ ${escapeHtml(ayahData.text)} ﴾`,
   ].join("\n");
 }
@@ -300,6 +305,7 @@ export function settingsKeyboard(prefs) {
       { text: "🔖 المحفوظات", callback_data: "st:b" },
       ...(prefs.lastSurah ? [{ text: "⏯ متابعة", callback_data: "st:c" }] : []),
     ],
+    HOME_ROW,
   ];
 
   return { inline_keyboard: rows };
@@ -450,11 +456,16 @@ export function methodsKeyboard(current) {
 }
 
 export function prayerText(prefs, data) {
+  const sub = [
+    data?.hijri ? `${data.hijri.day} ${data.hijri.month?.ar || ""} ${data.hijri.year} هـ` : "",
+    data?.timezone || "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   const lines = [
     `🕌 <b>مواقيت الصلاة</b> — ${escapeHtml(cityName(prefs))}`,
-    data?.hijri
-      ? `<i>${data.hijri.day} ${data.hijri.month?.ar || ""} ${data.hijri.year} هـ</i>`
-      : "",
+    sub ? `<i>${sub}</i>` : "",
     "",
     data?.timings ? prayerLines(data.timings) : "تعذّر جلب المواقيت الآن.",
   ];
@@ -498,9 +509,19 @@ export function prayerKeyboard(prefs) {
         { text: "📿 أذكار الصلاة", callback_data: "zg:salah" },
         { text: "🌙 وردي اليومي", callback_data: "wd" },
       ],
+      [0, 5, 10, 15].map((m) => ({
+        text: prefs.prayOffset === m ? `✅ قبل الأذان ${m} د` : `قبل الأذان ${m} د`,
+        callback_data: `poff:${m}`,
+      })),
+      HOME_ROW,
     ],
   };
 }
+
+export const HOME_ROW = [
+  { text: "🏠 القائمة", callback_data: "menu" },
+  { text: "⌨️ إخفاء الأزرار", callback_data: "hide" },
+];
 
 /* ————— الأذكار ————— */
 
@@ -514,6 +535,7 @@ export function adhkarGroupsKeyboard() {
       })),
     );
   }
+  rows.push(HOME_ROW);
   return { inline_keyboard: rows };
 }
 
@@ -525,26 +547,41 @@ export const ADHKAR_INTRO = [
 ].join("\n");
 
 export function adhkarItemText(entry, index, total, left, groupName, categoryTitle) {
+  const repeat = entry.repeat;
+  const remaining = Math.max(0, Math.min(Number(left), repeat));
+  const done = repeat - remaining;
+  const bar = "▰".repeat(done) + "▱".repeat(Math.max(0, repeat - done));
+
   return [
-    `<b>${escapeHtml(groupName)}</b>`,
-    categoryTitle ? `<i>${escapeHtml(categoryTitle)}</i>` : "",
-    `<i>الذكر ${index + 1} من ${total} • التكرار ${entry.repeat}</i>`,
+    `<b>${escapeHtml(groupName)}</b>${categoryTitle ? ` · <i>${escapeHtml(categoryTitle)}</i>` : ""}`,
+    `<i>الذكر ${index + 1} من ${total}</i>`,
     "",
     escapeHtml(entry.text),
+    "",
+    `${bar} <i>${remaining ? `بقي ${remaining} من ${repeat}` : "اكتمل العدّ"}</i>`,
   ]
     .filter((line) => line !== "")
     .join("\n");
 }
 
-export function adhkarItemKeyboard(groupId, index, left, audioUrl) {
+export function adhkarItemKeyboard(groupId, index, left, audioUrl, repeat = left) {
   const rows = [
-    [{ text: `📿 عدّاد: ${left}`, callback_data: `zk:${groupId}:${index}:${left - 1}` }],
+    [
+      {
+        text: `📿 عدّاد — ${left} / ${repeat}`,
+        callback_data: `zk:${groupId}:${index}:${left - 1}`,
+      },
+    ],
   ];
-  const nav = [{ text: "⏭ التالي", callback_data: `zk:${groupId}:${index + 1}:-1` }];
-  if (index > 0) nav.unshift({ text: "⬅️ السابق", callback_data: `zk:${groupId}:${index - 1}:-1` });
+
+  const nav = [];
+  if (index > 0) nav.push({ text: "⬅️ السابق", callback_data: `zk:${groupId}:${index - 1}:-1` });
+  nav.push({ text: "↺ إعادة", callback_data: `zk:${groupId}:${index}:-1` });
+  nav.push({ text: "⏭ التالي", callback_data: `zk:${groupId}:${index + 1}:-1` });
   rows.push(nav);
+
   if (audioUrl) rows.push([{ text: "🔊 سماع الذكر", url: audioUrl }]);
-  rows.push([{ text: "« الأبواب", callback_data: "zh" }]);
+  rows.push([{ text: "« الأبواب", callback_data: "zh" }, ...HOME_ROW]);
   return { inline_keyboard: rows };
 }
 
@@ -578,10 +615,14 @@ export function wirdKeyboard(prefs) {
     inline_keyboard: [
       [{ text: "✅ أتممت ورد اليوم", callback_data: "wdc" }],
       [
-        { text: "➖ 5 آيات", callback_data: "wdt:5" },
-        { text: "➕ 5 آيات", callback_data: "wdt:15" },
+        { text: "➖ 5 آيات", callback_data: "wdt:-5" },
+        { text: "➕ 5 آيات", callback_data: "wdt:+5" },
       ],
-      [{ text: "⏰ تحديد وقت التذكير", callback_data: "wdn" }],
+      [
+        { text: "⏰ وقت التذكير", callback_data: "wdn" },
+        { text: "🎯 20 آية", callback_data: "wdt:20" },
+      ],
+      HOME_ROW,
     ],
   };
 }

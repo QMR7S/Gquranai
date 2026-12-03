@@ -33,6 +33,7 @@ import {
   wirdText,
   wirdTimesKeyboard,
   locationKeyboard,
+  HOME_ROW,
   MAIN_KEYBOARD,
   COMMANDS,
   listenKeyboard,
@@ -58,12 +59,14 @@ import {
   CITIES,
   findCity,
   getTimings,
+  methodForCountry,
   nextPrayer,
   nowInZone,
   qiblaBearing,
 } from "./prayer.js";
 import { completeWird, mushafProgress, wirdPortion } from "./wird.js";
-import { sendAyahImage } from "./image.js";
+import { DEFAULT_METHOD } from "./config.js";
+import { ayahImageUrl, sendAyahImage } from "./image.js";
 
 export const USAGE = [
   "لم أتعرف على المرجع.",
@@ -383,6 +386,8 @@ export async function chooseCity(chatId, cityId, options = {}) {
   if (!city) return send(chatId, "مدينة غير معروفة.", threadExtra(options.threadId));
 
   const prefs = await getPrefs(chatId);
+  const autoMethod = prefs.method === DEFAULT_METHOD ? methodForCountry(city.country) : prefs.method;
+
   await savePrefs(chatId, {
     ...prefs,
     city: city.id,
@@ -390,6 +395,7 @@ export async function chooseCity(chatId, cityId, options = {}) {
     lat: 0,
     lon: 0,
     tz: "",
+    method: autoMethod,
   });
 
   return sendPrayer(chatId, options);
@@ -427,6 +433,26 @@ export async function sendMethods(chatId, options = {}) {
   const prefs = await getPrefs(chatId);
   return editOrSend(chatId, options.messageId, "🧮 اختر طريقة حساب المواقيت:", {
     reply_markup: methodsKeyboard(prefs.method),
+    ...threadExtra(options.threadId),
+  });
+}
+
+export async function setPrayOffset(chatId, minutes, options = {}) {
+  const value = Math.max(0, Math.min(Number(minutes) || 0, 60));
+  await setPref(chatId, "prayOffset", value);
+  return sendPrayer(chatId, options);
+}
+
+export async function sendMenu(chatId, options = {}) {
+  return send(chatId, "🏠 <b>القائمة الرئيسية</b>\nاختر ما تريد من الأزرار بالأسفل.", {
+    reply_markup: MAIN_KEYBOARD,
+    ...threadExtra(options.threadId),
+  });
+}
+
+export async function hideKeyboard(chatId, options = {}) {
+  return send(chatId, "⌨️ أخفيت الأزرار. أرسل /menu لإرجاعها في أي وقت.", {
+    reply_markup: { remove_keyboard: true },
     ...threadExtra(options.threadId),
   });
 }
@@ -469,7 +495,7 @@ export async function sendAdhkarItem(chatId, groupId, index, left, options = {})
         reply_markup: {
           inline_keyboard: [
             [{ text: "🔁 إعادة الباب", callback_data: `zg:${groupId}` }],
-            [{ text: "« الأبواب", callback_data: "zh" }],
+            [{ text: "« الأبواب", callback_data: "zh" }, ...HOME_ROW],
           ],
         },
         ...threadExtra(options.threadId),
@@ -485,7 +511,7 @@ export async function sendAdhkarItem(chatId, groupId, index, left, options = {})
 
   const text = adhkarItemText(entry, i, total, remaining, group.name);
   const extra = {
-    reply_markup: adhkarItemKeyboard(groupId, i, remaining, entry.audio),
+    reply_markup: adhkarItemKeyboard(groupId, i, remaining, entry.audio, entry.repeat),
     ...threadExtra(options.threadId),
   };
 
@@ -564,7 +590,12 @@ export async function setWirdTime(chatId, time, options = {}) {
 }
 
 export async function setWirdTarget(chatId, target, options = {}) {
-  const value = Math.max(1, Math.min(Number(target) || 10, 30));
+  const raw = String(target ?? "").trim();
+  const current = (await getPrefs(chatId)).wirdTarget;
+  const delta = /^[+-]/.test(raw) ? Number(raw) : null;
+  const value = delta !== null
+    ? Math.max(1, Math.min(current + delta, 30))
+    : Math.max(1, Math.min(Number(raw) || 10, 30));
   const prefs = await setPref(chatId, "wirdTarget", value);
   return editOrSend(chatId, options.messageId, `🌙 هدف الورد: <b>${value}</b> آية يوميًا.`, {
     reply_markup: wirdKeyboard(prefs),
@@ -578,12 +609,25 @@ export async function sendImage(chatId, surahNumber, ayahNumber, options = {}) {
   const meta = getSurah(surahNumber);
   if (!meta) return send(chatId, USAGE, threadExtra(options.threadId));
 
-  try {
-    return await sendAyahImage(chatId, meta, ayahNumber, options.threadId);
-  } catch (error) {
-    console.warn("تعذر إرسال الصورة:", error.message);
-    return send(chatId, "⚠️ تعذّر توليد صورة الآية الآن.", threadExtra(options.threadId));
-  }
+  const sent = await sendAyahImage(chatId, meta, ayahNumber, options.threadId);
+  if (sent) return sent;
+
+  return send(
+    chatId,
+    [
+      "⚠️ <b>تعذّر إرسال الصورة الآن</b>",
+      "يمكنك فتحها من الرابط التالي، وسيعمل الإرسال المباشر عند عودة خدمة الصور.",
+    ].join("\n"),
+    {
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "🖼 فتح الصورة", url: ayahImageUrl(meta.n, ayahNumber) }],
+          [{ text: "« رجوع للآية", callback_data: `go:${meta.n}:${ayahNumber}` }],
+        ],
+      },
+      ...threadExtra(options.threadId),
+    },
+  );
 }
 
 export async function sendSurahPick(chatId, options = {}) {
