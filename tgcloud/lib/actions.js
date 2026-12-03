@@ -569,7 +569,7 @@ export async function sendAdhkarItem(chatId, groupId, index, left, options = {})
     ? entry.repeat
     : Math.min(Number(left), entry.repeat);
 
-  const text = adhkarItemText(entry, i, total, remaining, group.name);
+  const text = adhkarItemText(entry, i, total, remaining, group.name, entry.categoryTitle);
   const extra = {
     reply_markup: adhkarItemKeyboard(groupId, i, remaining, entry.audio, entry.repeat),
     ...threadExtra(options.threadId),

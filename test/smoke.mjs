@@ -208,6 +208,7 @@ assert.ok(texts().includes("الأذكار"));
 calls.length = 0;
 await routeCallback({ id: "cb-zg", data: "zg:morning", message: { message_id: 9, chat } });
 assert.ok(texts().includes("أَصْبَحْنَا"), "لم يُعرض الذكر الأول");
+assert.ok(texts().includes("باب تجريبي"), "لا يعرض اسم باب الذكر");
 const counterBtn = calls.at(-1).params.reply_markup.inline_keyboard.flat().find((b) => b.callback_data?.startsWith("zk:"));
 assert.ok(counterBtn, "لا زر عدّاد");
 

@@ -45,7 +45,7 @@ function fakeHisn(path) {
       { ID: 27, TITLE: "أذكار الصباح" },
       { ID: 28, TITLE: "أذكار المساء" },
     ];
-    const body = { EnglishNAME: "test", ARABIC_TEXT: items };
+    const body = { "العربية": items, ARABIC_TEXT: items };
     return { ok: true, status: 200, text: async () => "\uFEFF" + JSON.stringify(body) };
   }
   const idMatch = path.match(/^\/api\/ar\/(\d+)\.json$/);

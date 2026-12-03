@@ -1,5 +1,5 @@
 import { fetch } from "sdk";
-import { HISN_CATEGORY_URL, HISN_SOURCE_URL } from "./config.js";
+import { HISN_CATEGORY_URL, HISN_INDEX_URL, HISN_SOURCE_URL } from "./config.js";
 
 /**
  * مجموعات الأذكار، مبنية على أبواب «حصن المسلم» الأصلية.
@@ -25,6 +25,34 @@ const cache = new Map();
 
 export function findGroup(id) {
   return ADHKAR_GROUPS.find((g) => g.id === id) || null;
+}
+
+let titlesCache = null;
+
+/** خريطة معرّف الباب ← عنوانه، من فهرس الكتاب. */
+async function categoryTitles() {
+  if (titlesCache && titlesCache.expires > Date.now()) return titlesCache.value;
+
+  try {
+    const res = await fetch(HISN_INDEX_URL, {
+      headers: { "user-agent": "Gquranai-bot/3.1" },
+    });
+    if (!res.ok) throw new Error(`فهرس ${res.status}`);
+
+    const raw = (await res.text()).replace(/^\uFEFF/, "");
+    const body = JSON.parse(raw);
+    const list =
+      body["العربية"] ||
+      body.ARABIC_TEXT ||
+      Object.values(body).find((value) => Array.isArray(value)) ||
+      [];
+
+    const map = new Map(list.map((item) => [Number(item.ID), String(item.TITLE || "")]));
+    titlesCache = { value: map, expires: Date.now() + CACHE_TTL };
+    return map;
+  } catch {
+    return new Map();
+  }
 }
 
 async function getCategory(id) {
@@ -55,6 +83,8 @@ export async function getGroupItems(groupId) {
   const group = findGroup(groupId);
   if (!group) return null;
 
+  const titles = await categoryTitles();
+
   // دفعات صغيرة: بعض الأبواب تضم عشرات الفئات، فلا نفتح كل الطلبات معًا.
   const lists = [];
   for (let start = 0; start < group.ids.length; start += 6) {
@@ -62,7 +92,11 @@ export async function getGroupItems(groupId) {
     const results = await Promise.all(
       batch.map(async (id) => {
         const items = await getCategory(id).catch(() => []);
-        return items.map((item) => ({ ...item, categoryId: id }));
+        return items.map((item) => ({
+          ...item,
+          categoryId: id,
+          categoryTitle: titles.get(Number(id)) || "",
+        }));
       }),
     );
     lists.push(...results);
