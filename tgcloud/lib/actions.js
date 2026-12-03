@@ -109,14 +109,16 @@ export async function send(chatId, text, extra = {}) {
 
   for (const [i, part] of parts.entries()) {
     const isLast = i === parts.length - 1;
-    last = await api.sendMessage({
+    const params = {
       chat_id: chatId,
       text: part,
       parse_mode: "HTML",
       link_preview_options: noPreview,
       ...extra,
-      ...(isLast ? {} : { reply_markup: undefined }),
-    });
+    };
+    if (!isLast) delete params.reply_markup;
+
+    last = await api.sendMessage(params);
   }
 
   return last;
