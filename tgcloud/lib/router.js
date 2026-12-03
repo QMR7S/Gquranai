@@ -9,39 +9,33 @@ import {
   searchAyahs,
   TAFSIRS,
 } from "./quran.js";
+import { findSurahReciter } from "./reciters.js";
 import { getPrefs, setPref } from "./prefs.js";
-import { toLatinDigits } from "./text.js";
+import { removeBookmark, toggleBookmark } from "./bookmarks.js";
+import { toLatinDigits, escapeHtml } from "./text.js";
 import {
   doSearch,
+  renderSearchPage,
   send,
   sendAyahAudio,
+  sendBookmarks,
+  sendContinue,
   sendDaily,
+  sendListen,
   sendRandom,
   sendReciters,
+  sendSettings,
+  sendSurahAudio,
   sendSurahList,
+  sendSurahReciters,
   sendTafsirs,
+  setupBot,
   showAyah,
   showTafsir,
+  threadExtra,
   USAGE,
 } from "./actions.js";
-import { aboutText, HELP, MAIN_KEYBOARD, tafsirsKeyboard, WELCOME } from "./views.js";
-
-async function editOrSend(chatId, messageId, text, extra = {}) {
-  if (messageId) {
-    try {
-      return await api.editMessageText({
-        chat_id: chatId,
-        message_id: messageId,
-        text,
-        parse_mode: "HTML",
-        ...extra,
-      });
-    } catch {
-      // الرسالة قديمة أو غير قابلة للتعديل، نرسل واحدة جديدة.
-    }
-  }
-  return send(chatId, text, extra);
-}
+import { aboutText, HELP, MAIN_KEYBOARD, WELCOME } from "./views.js";
 
 function parseCommand(text) {
   const match = text.match(/^\/([a-zA-Z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/);
@@ -49,63 +43,108 @@ function parseCommand(text) {
   return { name: match[1].toLowerCase(), args: (match[2] || "").trim() };
 }
 
-async function handleCommand(chatId, command) {
+async function handleCommand(chatId, command, options, message) {
+  const isGroup = ["group", "supergroup"].includes(message?.chat?.type);
+
   switch (command.name) {
-    case "start":
-      return send(chatId, WELCOME, { reply_markup: MAIN_KEYBOARD });
+    case "start": {
+      if (command.args.includes("inline")) return send(chatId, HELP, threadExtra(options.threadId));
+      const ref = parseReference(command.args);
+      if (ref) return showAyah(chatId, ref.surah, ref.ayah, options);
+      return send(chatId, WELCOME, { reply_markup: MAIN_KEYBOARD, ...threadExtra(options.threadId) });
+    }
     case "help":
-      return send(chatId, HELP, { reply_markup: MAIN_KEYBOARD });
+      return send(chatId, HELP, {
+        ...(isGroup ? {} : { reply_markup: MAIN_KEYBOARD }),
+        ...threadExtra(options.threadId),
+      });
     case "about":
-      return send(chatId, aboutText());
+      return send(chatId, aboutText(), threadExtra(options.threadId));
+    case "setup": {
+      const done = await setupBot();
+      const text = done.length
+        ? `✅ تم تحديث ${done.join(" و")} في واجهة تيليجرام.`
+        : "⚠️ تعذر تحديث أوامر البوت الآن.";
+      return send(chatId, text, threadExtra(options.threadId));
+    }
     case "ayah": {
       const ref = parseReference(command.args);
-      if (!ref) return send(chatId, USAGE);
-      return showAyah(chatId, ref.surah, ref.ayah);
+      if (!ref) return send(chatId, USAGE, threadExtra(options.threadId));
+      return showAyah(chatId, ref.surah, ref.ayah, options);
     }
     case "surah": {
       const meta = findSurah(command.args);
       if (!meta) {
-        return send(chatId, "اكتب رقم السورة أو اسمها، مثل: /surah الكهف", {
-          reply_markup: MAIN_KEYBOARD,
-        });
+        return send(chatId, "اكتب رقم السورة أو اسمها، مثل: /surah الكهف", threadExtra(options.threadId));
       }
-      return showAyah(chatId, meta.n, 1);
+      return showAyah(chatId, meta.n, 1, options);
     }
     case "tafsir": {
-      if (!command.args) return sendTafsirs(chatId);
+      if (!command.args) return sendTafsirs(chatId, options);
       const ref = parseReference(command.args);
-      if (!ref) return send(chatId, USAGE);
-      return showTafsir(chatId, ref.surah, ref.ayah);
+      if (!ref) return send(chatId, USAGE, threadExtra(options.threadId));
+      return showTafsir(chatId, ref.surah, ref.ayah, options);
     }
+    case "listen":
+      return sendListen(chatId, options);
     case "search":
-      return doSearch(chatId, command.args);
+      return doSearch(chatId, command.args, options);
     case "random":
-      return sendRandom(chatId);
+      return sendRandom(chatId, options);
     case "daily":
-      return sendDaily(chatId);
+      return sendDaily(chatId, options);
     case "reciters":
-      return sendReciters(chatId);
+      return sendReciters(chatId, options);
+    case "settings":
+      return sendSettings(chatId, options);
+    case "continue":
+      return sendContinue(chatId, options);
+    case "bookmarks":
+      return sendBookmarks(chatId, options);
+    case "save": {
+      const prefs = await getPrefs(chatId);
+      if (!prefs.lastSurah) {
+        return send(chatId, "افتح آية أولًا ثم اضغط 🔖 حفظ.", threadExtra(options.threadId));
+      }
+      const added = await toggleBookmark(chatId, prefs.lastSurah, prefs.lastAyah);
+      const name = getSurah(prefs.lastSurah)?.ar || prefs.lastSurah;
+      return send(
+        chatId,
+        added ? `✅ حُفظت ${name} — الآية ${prefs.lastAyah}.` : `🗑 أُزيلت ${name} — الآية ${prefs.lastAyah}.`,
+        threadExtra(options.threadId),
+      );
+    }
     default:
-      return send(chatId, "أمر غير معروف. راجع /help", { reply_markup: MAIN_KEYBOARD });
+      return send(chatId, "أمر غير معروف. راجع /help", {
+        ...(isGroup ? {} : { reply_markup: MAIN_KEYBOARD }),
+        ...threadExtra(options.threadId),
+      });
   }
 }
 
-async function handleButton(chatId, text) {
+async function handleButton(chatId, text, options) {
   switch (text) {
     case "📖 آية اليوم":
-      return sendDaily(chatId);
+      return sendDaily(chatId, options);
     case "🎲 آية عشوائية":
-      return sendRandom(chatId);
+      return sendRandom(chatId, options);
     case "📚 السور":
-      return sendSurahList(chatId);
+      return sendSurahList(chatId, 1, options);
     case "🔍 بحث":
-      return send(chatId, "أرسل الكلمة التي تريد البحث عنها في المصحف.");
-    case "🎧 القرّاء":
-      return sendReciters(chatId);
-    case "📜 التفسير":
-      return sendTafsirs(chatId);
+      return send(chatId, "أرسل الكلمة التي تريد البحث عنها في المصحف.", threadExtra(options.threadId));
+    case "🎧 الاستماع":
+      return sendListen(chatId, options);
+    case "⚙️ الإعدادات":
+      return sendSettings(chatId, options);
+    case "🔖 محفوظاتي":
+      return sendBookmarks(chatId, options);
+    case "⏯ متابعة القراءة":
+      return sendContinue(chatId, options);
     case "ℹ️ مساعدة":
-      return send(chatId, HELP, { reply_markup: MAIN_KEYBOARD });
+      return send(chatId, HELP, {
+        reply_markup: MAIN_KEYBOARD,
+        ...threadExtra(options.threadId),
+      });
     default:
       return null;
   }
@@ -116,26 +155,47 @@ export async function routeMessage(message) {
   const chatId = message?.chat?.id;
   if (!chatId) return null;
 
-  const text = (message.text || "").trim();
-  if (!text) {
-    return send(chatId, "أرسل نصًا أو استخدم الأوامر من /help.", { reply_markup: MAIN_KEYBOARD });
+  const options = { threadId: message.message_thread_id };
+
+  try {
+    if (Array.isArray(message.new_chat_members) && message.new_chat_members.length) {
+      const isSelf = message.new_chat_members.some((member) => member.is_bot);
+      if (isSelf) {
+        return send(
+          chatId,
+          "أهلًا بك. اكتب <code>2:255</code> لعرض آية، أو <code>الكهف</code> لفتح سورة، أو /help للمساعدة.",
+          threadExtra(options.threadId),
+        );
+      }
+    }
+
+    const text = (message.text || "").trim();
+    if (!text) {
+      return send(chatId, "أرسل نصًا أو استخدم الأوامر من /help.", {
+        ...(message.chat?.type === "private" ? { reply_markup: MAIN_KEYBOARD } : {}),
+        ...threadExtra(options.threadId),
+      });
+    }
+
+    const command = parseCommand(text);
+    if (command) return await handleCommand(chatId, command, options, message);
+
+    const button = await handleButton(chatId, text, options);
+    if (button) return button;
+
+    const ref = parseReference(text);
+    if (ref) return showAyah(chatId, ref.surah, ref.ayah, options);
+
+    if (text.length <= 40) {
+      const meta = findSurah(text);
+      if (meta) return showAyah(chatId, meta.n, 1, options);
+    }
+
+    return doSearch(chatId, text, options);
+  } catch (error) {
+    console.error("message error:", error.message);
+    return send(chatId, "⚠️ حدث خطأ مؤقت. حاول مرة أخرى.", threadExtra(options.threadId)).catch(() => null);
   }
-
-  const command = parseCommand(text);
-  if (command) return handleCommand(chatId, command);
-
-  const button = await handleButton(chatId, text);
-  if (button) return button;
-
-  const ref = parseReference(text);
-  if (ref) return showAyah(chatId, ref.surah, ref.ayah);
-
-  if (text.length <= 40) {
-    const meta = findSurah(text);
-    if (meta) return showAyah(chatId, meta.n, 1);
-  }
-
-  return doSearch(chatId, text);
 }
 
 /** يوجّه ضغطات الأزرار المضمّنة. */
@@ -144,6 +204,7 @@ export async function routeCallback(query) {
   const [action, ...rest] = data.split(":");
   const chatId = query.message?.chat?.id;
   const messageId = query.message?.message_id;
+  const options = { messageId, threadId: query.message?.message_thread_id };
 
   const answer = (text) =>
     api
@@ -152,57 +213,109 @@ export async function routeCallback(query) {
 
   if (!chatId) return answer();
 
-  switch (action) {
-    case "go": {
-      await answer();
-      return showAyah(chatId, Number(rest[0]), Number(rest[1]), { messageId });
-    }
+  try {
+    switch (action) {
+      case "go": {
+        await answer();
+        return showAyah(chatId, Number(rest[0]), Number(rest[1]), options);
+      }
 
-    case "au": {
-      await answer("جارٍ إرسال التلاوة…");
-      const surahNumber = Number(rest[0]);
-      const ayahNumber = Number(rest[1]);
-      const meta = getSurah(surahNumber);
-      const prefs = await getPrefs(chatId);
-      const audio = await getAyah(surahNumber, ayahNumber, prefs.reciter);
-      if (!audio?.audio) return send(chatId, "⚠️ التلاوة غير متوفرة لهذا القارئ.");
-      return sendAyahAudio(chatId, meta, ayahNumber, audio.audio, prefs.reciter);
-    }
+      case "au": {
+        await answer("جارٍ إرسال التلاوة…");
+        return sendAyahAudio(chatId, Number(rest[0]), Number(rest[1]), options);
+      }
 
-    case "tx": {
-      await answer();
-      return showTafsir(chatId, Number(rest[0]), Number(rest[1]));
-    }
+      case "sa": {
+        await answer("جارٍ إرسال السورة…");
+        return sendSurahAudio(chatId, Number(rest[0]), options);
+      }
 
-    case "sp": {
-      await answer();
-      return sendSurahList(chatId, Number(rest[0]) || 1, messageId);
-    }
+      case "tx": {
+        await answer();
+        return showTafsir(chatId, Number(rest[0]), Number(rest[1]), options);
+      }
 
-    case "rc": {
-      const id = rest.join(":");
-      if (!isValidReciter(id)) return answer("قارئ غير معروف");
-      await setPref(chatId, "reciter", id);
-      await answer(`تم اختيار ${reciterName(id)}`);
-      return sendReciters(chatId, messageId);
-    }
+      case "bs": {
+        const surah = Number(rest[0]);
+        const ayah = Number(rest[1]);
+        const added = await toggleBookmark(chatId, surah, ayah);
+        await answer(added ? "✅ حُفظت الآية" : "🗑 أُزيلت من المحفوظات");
+        return showAyah(chatId, surah, ayah, options);
+      }
 
-    case "tf": {
-      const id = rest.join(":");
-      const tafsir = TAFSIRS.find((t) => t.id === id);
-      if (!tafsir) return answer();
-      await setPref(chatId, "tafsir", id);
-      await answer(`تم اختيار ${tafsir.name}`);
-      return editOrSend(
-        chatId,
-        messageId,
-        `التفسير الحالي: <b>${tafsir.name}</b>\nأرسل مرجع الآية مثل <code>2:255</code>.`,
-        { reply_markup: tafsirsKeyboard(id) },
-      );
-    }
+      case "bd": {
+        await removeBookmark(chatId, Number(rest[0]), Number(rest[1]));
+        await answer("🗑 حُذفت");
+        return sendBookmarks(chatId, options);
+      }
 
-    default:
-      return answer();
+      case "sp": {
+        await answer();
+        return sendSurahList(chatId, Number(rest[0]) || 1, options);
+      }
+
+      case "rc": {
+        const id = rest.join(":");
+        if (!isValidReciter(id)) return answer("قارئ غير معروف");
+        await setPref(chatId, "reciter", id);
+        await answer(`تم اختيار ${reciterName(id)}`);
+        return sendReciters(chatId, options);
+      }
+
+      case "ls": {
+        const id = Number(rest[0]);
+        const reciter = findSurahReciter(id);
+        await setPref(chatId, "surahReciter", reciter.id);
+        await answer(`تم اختيار ${reciter.name}`);
+        return sendSurahReciters(chatId, 1, options);
+      }
+
+      case "lr": {
+        await answer();
+        return sendSurahReciters(chatId, Number(rest[0]) || 1, options);
+      }
+
+      case "tf": {
+        const id = rest.join(":");
+        const tafsir = TAFSIRS.find((t) => t.id === id);
+        if (!tafsir) return answer();
+        await setPref(chatId, "tafsir", id);
+        await answer(`تم اختيار ${tafsir.name}`);
+        return sendSettings(chatId, options);
+      }
+
+      case "sr": {
+        await answer();
+        const prefs = await getPrefs(chatId);
+        const page = prefs.searchPage + (rest[0] === "n" ? 1 : -1);
+        return renderSearchPage(chatId, page, options);
+      }
+
+      case "st": {
+        await answer();
+        switch (rest[0]) {
+          case "r":
+            return sendReciters(chatId, options);
+          case "s":
+            return sendSurahReciters(chatId, 1, options);
+          case "t":
+            return sendTafsirs(chatId, options);
+          case "b":
+            return sendBookmarks(chatId, options);
+          case "c":
+            return sendContinue(chatId, options);
+          default:
+            return sendSettings(chatId, options);
+        }
+      }
+
+      default:
+        return answer();
+    }
+  } catch (error) {
+    console.error("callback error:", error.message);
+    await answer();
+    return send(chatId, "⚠️ حدث خطأ مؤقت.", threadExtra(options.threadId)).catch(() => null);
   }
 }
 
@@ -236,7 +349,8 @@ export async function routeInline(query) {
             title: `${meta.ar} — الآية ${ref.ayah}`,
             description: textData.text.slice(0, 120),
             input_message_content: {
-              message_text: `﴿ ${textData.text} ﴾\n\nسورة ${meta.ar} — الآية ${ref.ayah}`,
+              parse_mode: "HTML",
+              message_text: `﴿ ${escapeHtml(textData.text)} ﴾\n\n<b>سورة ${meta.ar} — الآية ${ref.ayah}</b>`,
             },
           },
         ],
@@ -252,7 +366,8 @@ export async function routeInline(query) {
         title: `${name} — الآية ${m.numberInSurah}`,
         description: m.text.slice(0, 120),
         input_message_content: {
-          message_text: `﴿ ${m.text} ﴾\n\nسورة ${name} — الآية ${m.numberInSurah}`,
+          parse_mode: "HTML",
+          message_text: `﴿ ${escapeHtml(m.text)} ﴾\n\n<b>سورة ${name} — الآية ${m.numberInSurah}</b>`,
         },
       };
     });
@@ -267,4 +382,3 @@ export async function routeInline(query) {
     return api.answerInlineQuery({ inline_query_id: query.id, results: [] }).catch(() => null);
   }
 }
-

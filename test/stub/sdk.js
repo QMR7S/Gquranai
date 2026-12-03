@@ -78,6 +78,12 @@ function fakeQuran(path) {
             surah: { number: 2, name: "سُورَةُ البَقَرَةِ" },
             numberInSurah: 3,
           },
+          { number: 11, text: "وَأَقِيمُوا الصَّلَاةَ وَآتُوا الزَّكَاةَ", surah: { number: 2, name: "سُورَةُ البَقَرَةِ" }, numberInSurah: 43 },
+          { number: 12, text: "حَافِظُوا عَلَى الصَّلَوَاتِ", surah: { number: 2, name: "سُورَةُ البَقَرَةِ" }, numberInSurah: 238 },
+          { number: 13, text: "إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا", surah: { number: 4, name: "سُورَةُ النِّسَاءِ" }, numberInSurah: 103 },
+          { number: 14, text: "وَأَقِمِ الصَّلَاةَ طَرَفَيِ النَّهَارِ", surah: { number: 11, name: "سُورَةُ هُودٍ" }, numberInSurah: 114 },
+          { number: 15, text: "إِنَّ الصَّلَاةَ تَنْهَىٰ عَنِ الْفَحْشَاءِ", surah: { number: 29, name: "سُورَةُ العَنكَبُوتِ" }, numberInSurah: 45 },
+          { number: 16, text: "وَأَقِمِ الصَّلَاةَ لِذِكْرِي", surah: { number: 20, name: "سُورَةُ طه" }, numberInSurah: 14 },
         ],
       },
     };
@@ -86,8 +92,18 @@ function fakeQuran(path) {
   return { code: 404, status: "NOT FOUND" };
 }
 
-export async function fetch(url) {
+const AUDIO_SIZES = { "002": 115 * 1024 * 1024, "036": 15 * 1024 * 1024 };
+
+export async function fetch(url, init = {}) {
   const target = String(url);
+
+  if (target.includes("cdn.mp3quran.net")) {
+    const file = target.split("/").pop().replace(".mp3", "");
+    const size = AUDIO_SIZES[file] || 800 * 1024;
+    const headers = { get: (name) => (String(name).toLowerCase() === "content-length" ? String(size) : null) };
+    if (init?.method === "HEAD") return { ok: true, status: 200, headers };
+    return { ok: true, status: 200, headers, arrayBuffer: async () => new Uint8Array(size).buffer };
+  }
   if (target.includes("api.telegram.org")) {
     return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };
   }
