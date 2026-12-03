@@ -187,7 +187,14 @@ export async function fetch(url, init = {}) {
     if (init?.method === "HEAD") {
       return { ok: true, status: 200, headers: { get: () => "130000" } };
     }
-    return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(1024).buffer };
+    const size = 130000;
+    return {
+      ok: true,
+      status: 200,
+      body: (async function* () {
+        yield new Uint8Array(size);
+      })(),
+    };
   }
   if (target.includes("api.telegram.org")) {
     return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };

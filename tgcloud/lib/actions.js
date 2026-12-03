@@ -84,14 +84,72 @@ export function threadExtra(threadId) {
   return threadId ? { message_thread_id: threadId } : {};
 }
 
+const MESSAGE_LIMIT = 3800; // أقل من حد تيليجرام 4096 هامشًا للوسوم
+
+/** يقسّم نصًا طويلًا عند أسطر كاملة، فلا ينكسر وسم HTML ولا كلمة. */
+export function splitMessage(text, limit = MESSAGE_LIMIT) {
+  const body = String(text ?? "");
+  if (body.length <= limit) return [body];
+
+  const parts = [];
+  let rest = body;
+  while (rest.length > limit) {
+    let cut = rest.lastIndexOf("\n", limit);
+    if (cut < limit * 0.4) cut = limit;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^\n+/, "");
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+
 export async function send(chatId, text, extra = {}) {
-  return api.sendMessage({
-    chat_id: chatId,
-    text,
-    parse_mode: "HTML",
-    link_preview_options: noPreview,
-    ...extra,
-  });
+  const parts = splitMessage(text);
+  let last = null;
+
+  for (const [i, part] of parts.entries()) {
+    const isLast = i === parts.length - 1;
+    last = await api.sendMessage({
+      chat_id: chatId,
+      text: part,
+      parse_mode: "HTML",
+      link_preview_options: noPreview,
+      ...extra,
+      ...(isLast ? {} : { reply_markup: undefined }),
+    });
+  }
+
+  return last;
+}
+
+/** يسلّم نصًا مقسّمًا: يعدّل الرسالة الأولى إن أمكن، ويضع الأزرار على الأخيرة. */
+async function sendParts(chatId, messageId, parts, extra = {}) {
+  let result = null;
+
+  for (const [i, part] of parts.entries()) {
+    const isLast = i === parts.length - 1;
+    const opts = isLast ? extra : { ...extra, reply_markup: undefined };
+
+    if (i === 0 && messageId) {
+      try {
+        result = await api.editMessageText({
+          chat_id: chatId,
+          message_id: messageId,
+          text: part,
+          parse_mode: "HTML",
+          link_preview_options: noPreview,
+          ...opts,
+        });
+        continue;
+      } catch {
+        // الرسالة غير قابلة للتعديل، نكمل بالإرسال الجديد.
+      }
+    }
+
+    result = await send(chatId, part, opts);
+  }
+
+  return result;
 }
 
 async function editOrSend(chatId, messageId, text, extra = {}) {
@@ -515,22 +573,7 @@ export async function sendAdhkarItem(chatId, groupId, index, left, options = {})
     ...threadExtra(options.threadId),
   };
 
-  if (options.messageId && options.edited !== false) {
-    try {
-      return await api.editMessageText({
-        chat_id: chatId,
-        message_id: options.messageId,
-        text,
-        parse_mode: "HTML",
-        link_preview_options: noPreview,
-        ...extra,
-      });
-    } catch {
-      // قد تكون الرسالة نفسها غير قابلة للتعديل.
-    }
-  }
-
-  return send(chatId, text, extra);
+  return sendParts(chatId, options.messageId, splitMessage(text), extra);
 }
 
 /* ————— الورد اليومي ————— */

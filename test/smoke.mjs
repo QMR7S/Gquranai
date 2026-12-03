@@ -15,6 +15,7 @@ const { findCity, qiblaBearing } = await import("../tgcloud/lib/prayer.js");
 const { ADHKAR_GROUPS, findGroup, getGroupItems } = await import("../tgcloud/lib/adhkar.js");
 const { ayahImageUrl } = await import("../tgcloud/lib/image.js");
 const { runReminders } = await import("../tgcloud/lib/reminders.js");
+const { splitMessage } = await import("../tgcloud/lib/actions.js");
 
 const chat = { id: 555, type: "private" };
 const message = (text, extra = {}) => ({ message_id: 1, chat, text, ...extra });
@@ -338,5 +339,12 @@ assert.equal((await getPrefs(chat.id)).method, 5, "طريقة حساب مصر ل
 
 // 31) البحث عن مدينة عراقية أخرى
 assert.equal(findCity("halabja").ar, "حلبجة");
+
+// 32) تقسيم النصوص الطويلة
+assert.equal(splitMessage("نص قصير").length, 1);
+const longParts = splitMessage("ا".repeat(9000));
+assert.ok(longParts.length >= 3);
+assert.ok(longParts.every((p) => p.length <= 3800));
+assert.ok(splitMessage("أول\n" + "ب".repeat(5000)).every((p) => p.length <= 3800));
 
 console.log("✅ كل الاختبارات نجحت");

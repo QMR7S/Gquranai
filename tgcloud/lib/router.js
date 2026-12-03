@@ -359,7 +359,7 @@ export async function routeCallback(query) {
 
 
       case "im": {
-        await answer("جارٍ توليد الصورة…");
+        await answer("جارٍ إرسال الصورة…");
         return sendImage(chatId, Number(rest[0]), Number(rest[1]), options);
       }
 

@@ -31,6 +31,33 @@ export function ayahImageUrl(surah, ayah, options = {}) {
   return `${IMAGE_BASE}/${surah}/${ayah}.png?${params.toString()}`;
 }
 
+/** يقرأ جسم الاستجابة بالبثّ (الواجهة لا توفر arrayBuffer في وقت التشغيل). */
+async function readBytes(res) {
+  if (res.body && typeof res.body[Symbol.asyncIterator] === "function") {
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of res.body) {
+      const part = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+      total += part.length;
+      if (total > MAX_PHOTO_BYTES) throw new Error("image too large");
+      chunks.push(part);
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const part of chunks) {
+      out.set(part, offset);
+      offset += part.length;
+    }
+    return out;
+  }
+
+  if (typeof res.arrayBuffer === "function") {
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  throw new Error("no body reader");
+}
+
 /**
  * نزّل بايتات الصورة مرة واحدة ونخزّنها في الذاكرة.
  * تيليجرام لا يستطيع جلب الصورة من الرابط مباشرة في كثير من الحالات،
@@ -45,11 +72,9 @@ async function loadImageBytes(url) {
   });
   if (!res.ok) throw new Error(`image ${res.status}`);
 
-  const buffer = await res.arrayBuffer();
-  if (!buffer || buffer.byteLength < 1024) throw new Error("image empty");
-  if (buffer.byteLength > MAX_PHOTO_BYTES) throw new Error("image too large");
-
-  const bytes = new Uint8Array(buffer);
+  const bytes = await readBytes(res);
+  if (bytes.length < 1024) throw new Error("image empty");
+  if (bytes.length > MAX_PHOTO_BYTES) throw new Error("image too large");
   if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
   cache.set(url, bytes);
   return bytes;
