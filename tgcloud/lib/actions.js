@@ -32,6 +32,8 @@ import {
   wirdKeyboard,
   wirdText,
   wirdTimesKeyboard,
+  locationKeyboard,
+  MAIN_KEYBOARD,
   COMMANDS,
   listenKeyboard,
   LISTEN_TEXT,
@@ -393,6 +395,14 @@ export async function chooseCity(chatId, cityId, options = {}) {
   return sendPrayer(chatId, options);
 }
 
+export async function requestLocation(chatId, options = {}) {
+  return send(
+    chatId,
+    "📍 اضغط زر «إرسال موقعي» بالأسفل، وستُضبط المواقيت والقبلة على موقعك بدقة.",
+    { reply_markup: locationKeyboard(), ...threadExtra(options.threadId) },
+  );
+}
+
 export async function chooseLocation(chatId, lat, lon, options = {}) {
   const prefs = await getPrefs(chatId);
   const data = await getTimings({ lat, lon }, prefs.method);
@@ -406,6 +416,10 @@ export async function chooseLocation(chatId, lat, lon, options = {}) {
     tz: data?.timezone || prefs.tz || "",
   });
 
+  await send(chatId, "📍 تم ضبط موقعك. أعدت لك الأزرار الرئيسية.", {
+    reply_markup: MAIN_KEYBOARD,
+    ...threadExtra(options.threadId),
+  });
   return sendPrayer(chatId, options);
 }
 

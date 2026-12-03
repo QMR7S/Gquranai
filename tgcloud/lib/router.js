@@ -29,6 +29,7 @@ import {
   sendContinue,
   sendImage,
   sendMethods,
+  requestLocation,
   sendPrayer,
   sendSurahAudioFromList,
   sendSurahPick,
@@ -377,7 +378,7 @@ export async function routeCallback(query) {
 
       case "ploc": {
         await answer();
-        return send(chatId, "📍 اضغط زر المشاركة (📎) ← الموقع، وأرسل موقعك الحالي لضبط المواقيت والقبلة بدقة.", threadExtra(options.threadId));
+        return requestLocation(chatId, options);
       }
 
       case "pm": {

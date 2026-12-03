@@ -180,6 +180,10 @@ calls.length = 0;
 await routeCallback({ id: "cb-pms", data: "pms:4", message: { message_id: 9, chat } });
 assert.equal((await getPrefs(chat.id)).method, 4);
 
+calls.length = 0;
+await routeCallback({ id: "cb-ploc", data: "ploc", message: { message_id: 9, chat } });
+assert.ok(calls.at(-1).params.reply_markup.keyboard[0][0].request_location, "لا زر مشاركة الموقع");
+
 // 20) الموقع الجغرافي
 calls.length = 0;
 await routeMessage({ message_id: 2, chat, location: { latitude: 33.3152, longitude: 44.3661 } });

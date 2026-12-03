@@ -474,6 +474,14 @@ export function qiblaLine(bearing) {
   return `🧭 القبلة: <b>${bearing}°</b> (${compassLabel(bearing)})`;
 }
 
+export function locationKeyboard() {
+  return {
+    keyboard: [[{ text: "📍 إرسال موقعي", request_location: true }]],
+    resize_keyboard: true,
+    one_time_keyboard: true,
+  };
+}
+
 export function prayerKeyboard(prefs) {
   return {
     inline_keyboard: [
@@ -483,8 +491,9 @@ export function prayerKeyboard(prefs) {
       ],
       [
         { text: "🕌 تغيير المدينة", callback_data: "pc:1" },
-        { text: "🧮 طريقة الحساب", callback_data: "pm" },
+        { text: "📍 تحديد موقعي", callback_data: "ploc" },
       ],
+      [{ text: "🧮 طريقة الحساب", callback_data: "pm" }],
       [
         { text: "📿 أذكار الصلاة", callback_data: "zg:salah" },
         { text: "🌙 وردي اليومي", callback_data: "wd" },
