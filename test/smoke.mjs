@@ -12,7 +12,7 @@ const { getPrefs, setPref } = await import("../tgcloud/lib/prefs.js");
 const { listBookmarks } = await import("../tgcloud/lib/bookmarks.js");
 const { findSurahReciter, hasSurah, surahAudioUrl } = await import("../tgcloud/lib/reciters.js");
 const { findCity, qiblaBearing } = await import("../tgcloud/lib/prayer.js");
-const { findGroup, getGroupItems } = await import("../tgcloud/lib/adhkar.js");
+const { ADHKAR_GROUPS, findGroup, getGroupItems } = await import("../tgcloud/lib/adhkar.js");
 const { ayahImageUrl } = await import("../tgcloud/lib/image.js");
 const { runReminders } = await import("../tgcloud/lib/reminders.js");
 
@@ -195,6 +195,10 @@ assert.ok(Math.abs(qiblaBearing(33.3152, 44.3661) - 198) < 5 || qiblaBearing(21.
 
 // 21) الأذكار: القائمة ثم العدّاد والانتقال التلقائي
 assert.equal(findGroup("morning").ids[0], 27);
+const allIds = ADHKAR_GROUPS.flatMap((g) => g.ids);
+assert.equal(new Set(allIds).size, allIds.length, "تكرار ذكر بين الأبواب");
+assert.equal(ADHKAR_GROUPS.length, 12, "عدد الأبواب غير مكتمل");
+assert.deepEqual([...new Set(allIds)].sort((a, b) => a - b), Array.from({ length: 132 }, (_, i) => i + 1), "أبواب ناقصة");
 assert.equal((await getGroupItems("morning")).length, 2);
 calls.length = 0;
 await routeMessage(message("/adhkar"));
