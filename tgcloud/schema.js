@@ -13,7 +13,6 @@ export const users = table("users", {
   lastSearch: text("last_search"), // آخر كلمة بحث لتصفّح النتائج
   searchPage: integer("search_page"),
   created: integer("created_at", { mode: "timestamp" }).default(sql`(unixepoch())`),
-  updated: integer("updated_at", { mode: "timestamp" }).default(sql`(unixepoch())`),
 });
 
 // الآيات المحفوظة لكل مستخدم.

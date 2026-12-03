@@ -51,7 +51,6 @@ async function save(tgId, prefs) {
     lastAyah: prefs.lastAyah,
     lastSearch: prefs.lastSearch,
     searchPage: prefs.searchPage,
-    updated: new Date(),
   };
   const { tgId: _ignore, ...set } = values;
 
