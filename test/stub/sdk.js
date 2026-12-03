@@ -61,6 +61,22 @@ function fakeHisn(path) {
   return { ok: false, status: 404, text: async () => "not found" };
 }
 
+function fakeDailyAdhkar(url) {
+  const chapter = Number(new URL(url).searchParams.get("chapter_id"));
+  const morning = [
+    { id: 1, zekr: "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ", count: "1", category: "أذكار الصباح" },
+    { id: 2, zekr: "اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا", count: "3", category: "أذكار الصباح" },
+    { id: 3, zekr: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", count: "100", category: "أذكار الصباح" },
+  ];
+  const evening = [
+    { id: 11, zekr: "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ", count: "1", category: "أذكار المساء" },
+    { id: 12, zekr: "اللَّهُمَّ بِكَ أَمْسَيْنَا وَبِكَ أَصْبَحْنَا", count: "4", category: "أذكار المساء" },
+    { id: 13, zekr: "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ", count: "3", category: "أذكار المساء" },
+  ];
+  const body = { items: chapter === 2 ? evening : morning, pagination: { total: 3 } };
+  return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+}
+
 function baghdadClock() {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Baghdad",
@@ -179,6 +195,9 @@ export async function fetch(url, init = {}) {
   }
   if (target.includes("hisnmuslim.com")) {
     return fakeHisn(target.replace("https://www.hisnmuslim.com", ""));
+  }
+  if (target.includes("anaalmuslim.com")) {
+    return fakeDailyAdhkar(target);
   }
   if (target.includes("api.aladhan.com")) {
     return fakePrayer(target);

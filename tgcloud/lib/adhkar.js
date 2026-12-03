@@ -1,12 +1,19 @@
 import { fetch } from "sdk";
-import { HISN_CATEGORY_URL, HISN_INDEX_URL, HISN_SOURCE_URL } from "./config.js";
+import {
+  DAILY_ADHKAR_SOURCE_URL,
+  DAILY_ADHKAR_URL,
+  HISN_CATEGORY_URL,
+  HISN_INDEX_URL,
+  HISN_SOURCE_URL,
+} from "./config.js";
 
 /**
  * مجموعات الأذكار، مبنية على أبواب «حصن المسلم» الأصلية.
  * النصوص تُجلب من مصدرها كما هي، بلا تعديل، مع عدد التكرار المذكور.
  */
 export const ADHKAR_GROUPS = [
-  { id: "morning", name: "الصباح والمساء", icon: "🌅", ids: [27] },
+  { id: "morning", name: "أذكار الصباح", icon: "🌅", daily: 1 },
+  { id: "evening", name: "أذكار المساء", icon: "🌇", daily: 2 },
   { id: "sleep", name: "النوم والاستيقاظ", icon: "🌙", ids: [28, 1, 29, 30, 31] },
   { id: "salah", name: "أذكار الصلاة", icon: "🕌", ids: [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 32, 33] },
   { id: "wudu", name: "الوضوء والخلاء", icon: "🚿", ids: [6, 7, 8, 9] },
@@ -78,10 +85,56 @@ async function getCategory(id) {
   return items;
 }
 
+/** أذكار الصباح أو المساء كاملة، بنصوصها الخاصة وعدد تكرارها. */
+async function getDaily(chapter) {
+  const key = `daily:${chapter}`;
+  const hit = cache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.value;
+
+  const res = await fetch(`${DAILY_ADHKAR_URL}?chapter_id=${chapter}&limit=1000`, {
+    headers: { "user-agent": "Gquranai-bot/3.2" },
+  });
+  if (!res.ok) throw new Error(`فشل جلب أذكار ${chapter}`);
+
+  const body = await res.json();
+  const items = (body.items || [])
+    .map((item, index) => ({
+      id: item.id ?? index,
+      text: String(item.zekr || "").trim(),
+      repeat: Math.max(1, Number(item.count) || 1),
+      audio: "",
+      categoryId: `daily:${chapter}`,
+      categoryTitle: "",
+      order: index,
+    }))
+    .filter((item) => item.text);
+
+  cache.set(key, { value: items, expires: Date.now() + CACHE_TTL });
+  return items;
+}
+
 /** كل أذكار مجموعة، مرتّبة كما في الكتاب، مع اسم الباب لكل ذكر. */
 export async function getGroupItems(groupId) {
   const group = findGroup(groupId);
   if (!group) return null;
+
+  if (group.daily) {
+    try {
+      const items = await getDaily(group.daily);
+      if (items.length) return items;
+    } catch {
+      // احتياط للصباح فقط: باب «أذكار الصباح والمساء» من حصن المسلم.
+      if (group.id !== "morning") return [];
+    }
+    if (group.id !== "morning") return [];
+    const fallback = await getCategory(27).catch(() => []);
+    const titles = await categoryTitles();
+    return fallback.map((item) => ({
+      ...item,
+      categoryId: 27,
+      categoryTitle: titles.get(27) || "",
+    }));
+  }
 
   const titles = await categoryTitles();
 
@@ -105,6 +158,10 @@ export async function getGroupItems(groupId) {
   return lists.flat().filter((item) => item.text);
 }
 
-export function sourceNote() {
+export function sourceNote(groupId = "") {
+  const group = findGroup(groupId);
+  if (group?.daily) {
+    return `المصدر: أذكار الصباح والمساء — ${DAILY_ADHKAR_SOURCE_URL}\nوالتكرار كما ورد في السنة.`;
+  }
   return `المصدر: حصن المسلم — ${HISN_SOURCE_URL}`;
 }

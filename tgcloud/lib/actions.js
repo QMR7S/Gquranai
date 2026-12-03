@@ -118,6 +118,11 @@ export async function send(chatId, text, extra = {}) {
     };
     if (!isLast) delete params.reply_markup;
 
+    // في المحادثة الخاصة: أعِد لوحة الأزرار الرئيسية تلقائيًا مع أي رسالة بلا أزرار،
+    // فلا تختفي عند التنقل بين الرسائل أو بعد إخفائها.
+    const declared = Object.prototype.hasOwnProperty.call(extra, "reply_markup");
+    if (isLast && !declared && Number(chatId) > 0) params.reply_markup = MAIN_KEYBOARD;
+
     last = await api.sendMessage(params);
   }
 

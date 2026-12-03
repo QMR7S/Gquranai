@@ -487,10 +487,11 @@ export function qiblaLine(bearing) {
 }
 
 export function locationKeyboard() {
+  // لوحة الموقع تبقى ثابتة مع الأزرار الرئيسية، فلا تختفي بعد مشاركة الموقع.
   return {
-    keyboard: [[{ text: "📍 إرسال موقعي", request_location: true }]],
+    keyboard: [[{ text: "📍 إرسال موقعي", request_location: true }], ...MAIN_KEYBOARD.keyboard],
     resize_keyboard: true,
-    one_time_keyboard: true,
+    is_persistent: true,
   };
 }
 
@@ -542,7 +543,7 @@ export function adhkarGroupsKeyboard() {
 
 export const ADHKAR_INTRO = [
   "<b>الأذكار والأدعية</b>",
-  "<i>من حصن المسلم، بالنص الأصلي وعدد التكرار</i>",
+  "<i>نصوص موثّقة، وعدد التكرار كما ورد</i>",
   "",
   "اختر الباب، ثم اضغط زر العدّاد بعد كل ذكر؛ وعند انتهاء العدد ينتقل تلقائيًا إلى الذكر التالي.",
 ].join("\n");

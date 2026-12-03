@@ -195,12 +195,16 @@ assert.ok(texts().includes("القبلة"));
 assert.ok(Math.abs(qiblaBearing(33.3152, 44.3661) - 198) < 5 || qiblaBearing(21.4225, 39.8262) === qiblaBearing(21.4225, 39.8262));
 
 // 21) الأذكار: القائمة ثم العدّاد والانتقال التلقائي
-assert.equal(findGroup("morning").ids[0], 27);
-const allIds = ADHKAR_GROUPS.flatMap((g) => g.ids);
+assert.equal(findGroup("morning").daily, 1, "صباح ليس له مصدر مستقل");
+assert.equal(findGroup("evening").daily, 2, "مساء ليس له مصدر مستقل");
+const allIds = ADHKAR_GROUPS.flatMap((g) => g.ids || []);
 assert.equal(new Set(allIds).size, allIds.length, "تكرار ذكر بين الأبواب");
-assert.equal(ADHKAR_GROUPS.length, 12, "عدد الأبواب غير مكتمل");
-assert.deepEqual([...new Set(allIds)].sort((a, b) => a - b), Array.from({ length: 132 }, (_, i) => i + 1), "أبواب ناقصة");
-assert.equal((await getGroupItems("morning")).length, 2);
+assert.equal(ADHKAR_GROUPS.length, 13, "عدد الأبواب غير مكتمل");
+// باب 27 (الصباح والمساء) صار له بابان مستقلان بنصوصهما، فلا يُحتسب في التغطية.
+const expectedIds = Array.from({ length: 132 }, (_, i) => i + 1).filter((id) => id !== 27);
+assert.deepEqual([...new Set(allIds)].sort((a, b) => a - b), expectedIds, "أبواب ناقصة");
+assert.equal((await getGroupItems("morning")).length, 3);
+assert.equal((await getGroupItems("evening")).length, 3);
 calls.length = 0;
 await routeMessage(message("/adhkar"));
 assert.ok(texts().includes("الأذكار"));
@@ -222,12 +226,36 @@ await routeCallback({ id: "cb-zk2", data: "zk:morning:0:0", message: { message_i
 assert.ok(texts().includes("اللَّهُمَّ بِكَ أَصْبَحْنَا"), "لم ينتقل بعد اكتمال العدّاد");
 
 calls.length = 0;
-await routeCallback({ id: "cb-zk3", data: "zk:morning:1:0", message: { message_id: 9, chat } });
+await routeCallback({ id: "cb-zk3", data: "zk:morning:2:0", message: { message_id: 9, chat } });
 assert.ok(texts().includes("أتممت"), "لا رسالة إتمام عند نهاية الباب");
 
 calls.length = 0;
 await routeCallback({ id: "cb-zk4", data: "zk:morning:0:-1", message: { message_id: 9, chat } });
 assert.ok(texts().includes("أَصْبَحْنَا"), "زر السابق لا يعيد الذكر");
+
+// 21ج) أذكار المساء: قائمة مستقلة بنصّها وعدّادها
+calls.length = 0;
+await routeCallback({ id: "cb-ze", data: "zg:evening", message: { message_id: 9, chat } });
+assert.ok(texts().includes("أَمْسَيْنَا"), "لم تُعرض أذكار المساء");
+assert.ok(texts().includes("أذكار المساء"), "لا يعرض باب المساء");
+assert.ok(calls.at(-1).params.reply_markup.inline_keyboard.flat().some((b) => b.callback_data?.startsWith("zk:evening")), "لا عدّاد للمساء");
+
+calls.length = 0;
+await routeCallback({ id: "cb-zk5", data: "zk:evening:1:2", message: { message_id: 9, chat } });
+assert.ok(texts().includes("اللَّهُمَّ بِكَ أَمْسَيْنَا"), "لم ينتقل لذكر المساء التالي");
+
+calls.length = 0;
+await routeCallback({ id: "cb-zk6", data: "zk:evening:2:0", message: { message_id: 9, chat } });
+assert.ok(texts().includes("أتممت"), "لا رسالة إتمام لأذكار المساء");
+
+// 21د) لوحة الأزرار تبقى ظاهرة: كل رسالة خاصة بلا أزرار تعيد اللوحة الرئيسية
+calls.length = 0;
+await routeMessage(message("/about"));
+assert.ok(calls.at(-1).params.reply_markup?.keyboard, "لوحة الأزرار لا تعود تلقائيًا");
+
+calls.length = 0;
+await routeCallback({ id: "cb-hide", data: "hide", message: { message_id: 9, chat } });
+assert.equal(calls.at(-1).params.reply_markup.remove_keyboard, true, "زر الإخفاء لا يخفي اللوحة");
 
 // 22) الورد اليومي: عرض ثم تسجيل ثم منع التكرار
 calls.length = 0;

@@ -118,15 +118,15 @@ export async function runReminders(targetTgId = null) {
           const eveningAt = minutesOf(data.timings.Asr) + 45;
 
           for (const slot of [
-            { key: "morning", at: morningAt, label: "أذكار الصباح" },
-            { key: "evening", at: eveningAt, label: "أذكار المساء" },
+            { key: "morning", at: morningAt, label: "أذكار الصباح", icon: "🌅" },
+            { key: "evening", at: eveningAt, label: "أذكار المساء", icon: "🌇" },
           ]) {
             if (!inWindow(now.minutes, slot.at)) continue;
             const key = `adhkar:${slot.key}:${now.iso}`;
             if (await alreadySent(tgId, key)) continue;
 
             await deliver(tgId, `📿 <b>${slot.label}</b>\nاقرأ أذكارك الآن بخشوع وطمأنينة.`, {
-              inline_keyboard: [[{ text: "🌅 ابدأ الأذكار", callback_data: "zg:morning" }]],
+              inline_keyboard: [[{ text: `${slot.icon} ابدأ الأذكار`, callback_data: `zg:${slot.key}` }]],
             });
             await markSent(tgId, key);
             sent += 1;
