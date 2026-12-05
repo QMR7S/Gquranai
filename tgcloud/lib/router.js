@@ -72,7 +72,6 @@ async function handleCommand(chatId, command, options, message) {
       if (command.args.includes("inline")) return send(chatId, HELP, threadExtra(options.threadId));
       const ref = parseReference(command.args);
       if (ref) return showAyah(chatId, ref.surah, ref.ayah, options);
-      // sendMenu يحذف الأزرار الثابتة القديمة ثم يعرض القائمة المضمّنة
       return sendMenu(chatId, options);
     }
     case "help":
@@ -88,9 +87,12 @@ async function handleCommand(chatId, command, options, message) {
     case "setup": {
       const done = await setupBot();
       const text = done.length
-        ? `✅ تم تحديث ${done.join(" و")} في واجهة تيليجرام.`
-        : "⚠️ تعذر تحديث أوامر البوت الآن.";
-      return send(chatId, text, threadExtra(options.threadId));
+        ? `✅ SETUP-v3.6 — تم تحديث ${done.join(" و")}`
+        : "⚠️ SETUP-v3.6 — تعذر التحديث";
+      return send(chatId, text, {
+        reply_markup: { remove_keyboard: true },
+        ...threadExtra(options.threadId),
+      });
     }
     case "ayah": {
       const ref = parseReference(command.args);
@@ -285,7 +287,7 @@ export async function routeCallback(query) {
       }
 
       case "rc": {
-        const id = Number(rest[0]) ? rest.join(":") : rest.join(":");
+        const id = rest.join(":");
         if (!isValidReciter(id)) return answer("قارئ غير معروف");
         await setPref(chatId, "reciter", id);
         await answer(`تم اختيار ${reciterName(id)}`);
