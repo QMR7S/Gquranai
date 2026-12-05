@@ -15,7 +15,7 @@ export const SOURCE_URL = "https://alquran.cloud";
 export const AUDIO_SOURCE_NAME = "MP3Quran";
 export const AUDIO_SOURCE_URL = "https://mp3quran.net";
 
-export const BOT_VERSION = "3.5";
+export const BOT_VERSION = "3.6";
 export const BOT_NAME = "Gquranai";
 
 // صور الآيات: رسم من مصحف المدينة (King Fahd Complex) بلا مفتاح.
