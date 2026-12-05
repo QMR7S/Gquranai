@@ -38,6 +38,7 @@ import {
   HOME_ROW,
   mainMenuKeyboard,
   COMMANDS,
+  WELCOME,
   listenKeyboard,
   LISTEN_TEXT,
   recitersKeyboard,
@@ -116,27 +117,16 @@ export async function send(chatId, text, extra = {}) {
   return last;
 }
 
-async function sendParts(chatId, messageId, parts, extra = {}) {
-  let result = null;
-  for (const [i, part] of parts.entries()) {
-    const isLast = i === parts.length - 1;
-    const opts = isLast ? extra : { ...extra, reply_markup: undefined };
-    if (i === 0 && messageId) {
-      try {
-        result = await api.editMessageText({
-          chat_id: chatId,
-          message_id: messageId,
-          text: part,
-          parse_mode: "HTML",
-          link_preview_options: noPreview,
-          ...opts,
-        });
-        continue;
-      } catch {}
-    }
-    result = await send(chatId, part, opts);
-  }
-  return result;
+/** يحذف لوحة الأزرار الثابتة القديمة من شاشة المستخدم. */
+export async function clearReplyKeyboard(chatId, threadId) {
+  try {
+    await api.sendMessage({
+      chat_id: chatId,
+      text: " tail",
+      reply_markup: { remove_keyboard: true },
+      ...threadExtra(threadId),
+    });
+  } catch {}
 }
 
 async function editOrSend(chatId, messageId, text, extra = {}) {
@@ -434,15 +424,24 @@ export async function setPrayOffset(chatId, minutes, options = {}) {
   return sendPrayer(chatId, options);
 }
 
+/** القائمة الرئيسية: يحذف الأزرار الثابتة ثم يعرض الأزرار المضمّنة. */
 export async function sendMenu(chatId, options = {}) {
-  return send(chatId, "🏠 <b>القائمة الرئيسية</b>\nاختر ما تريد:", {
+  const thread = threadExtra(options.threadId);
+  // حذف لوحة الأزرار القديمة أولًا (تيليجرام يحتفظ بها حتى تُزال صراحة)
+  await api.sendMessage({
+    chat_id: chatId,
+    text: "✅ تم تحديث الواجهة",
+    reply_markup: { remove_keyboard: true },
+    ...thread,
+  });
+  return send(chatId, WELCOME, {
     reply_markup: mainMenuKeyboard(),
-    ...threadExtra(options.threadId),
+    ...thread,
   });
 }
 
 export async function hideKeyboard(chatId, options = {}) {
-  return send(chatId, "تم.", {
+  return send(chatId, "تم إخفاء الأزرار.", {
     reply_markup: { remove_keyboard: true },
     ...threadExtra(options.threadId),
   });
@@ -517,7 +516,6 @@ export async function markWirdDone(chatId, options = {}) {
 }
 
 export async function setWirdTarget(chatId, target, options = {}) {
-  const prefs = await getPrefs(chatId);
   await setPref(chatId, "wirdTarget", Number(target) || 10);
   return sendWird(chatId, options);
 }
