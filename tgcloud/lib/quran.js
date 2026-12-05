@@ -13,7 +13,7 @@ async function request(path) {
   if (hit && hit.expires > Date.now()) return hit.value;
 
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "user-agent": "Gquranai-bot/1.0" },
+    headers: { "user-agent": "Gquranai-bot/3.5" },
   });
   if (!res.ok) throw new QuranError(`فشل الاتصال بمصدر البيانات (${res.status})`);
 
@@ -108,11 +108,54 @@ export function findSurah(query) {
   return null;
 }
 
-/** أسماء بديلة لآيات مشهورة. */
+/** أسماء بديلة لآيات مشهورة — تدعم الكتابة الشائعة. */
 const AYAH_ALIASES = {
+  // آية الكرسي
   "ايه الكرسي": [2, 255],
-  "ايه النور": [24, 35],
+  "آية الكرسي": [2, 255],
+  "اية الكرسي": [2, 255],
+  "الكرسي": [2, 255],
+  "اية الكرسي": [2, 255],
+
+  // خواتيم البقرة
   "خواتيم البقره": [2, 285],
+  "خواتيم البقرة": [2, 285],
+  "خاتمة البقرة": [2, 285],
+  "آخر البقرة": [2, 285],
+
+  // آية النور
+  "ايه النور": [24, 35],
+  "آية النور": [24, 35],
+  "اية النور": [24, 35],
+
+  // آيات مشهورة أخرى
+  "آية الدين": [2, 282],
+  "اية الدين": [2, 282],
+  "آية المداينة": [2, 282],
+
+  "آية الطهارة": [5, 6],
+  "اية الطهارة": [5, 6],
+
+  "آية الرزق": [65, 2],
+  "اية الرزق": [65, 2],
+
+  "آية الاستخارة": [2, 186], // قريبة من المعنى
+  "اية الاستخارة": [2, 186],
+
+  "آية الشفاء": [17, 82],
+  "اية الشفاء": [17, 82],
+
+  "آية الكرسي": [2, 255],
+  "اية الكرسي": [2, 255],
+
+  "آخر الكهف": [18, 110],
+  "خاتمة الكهف": [18, 110],
+
+  "آية الحفظ": [15, 9],
+  "اية الحفظ": [15, 9],
+
+  "آية التوكل": [65, 3],
+  "اية التوكل": [65, 3],
 };
 
 function validateRef(surah, ayah) {
@@ -123,7 +166,7 @@ function validateRef(surah, ayah) {
 }
 
 /**
- * يحلل مرجعًا مثل "2:255" أو "البقرة 255" أو "الكهف".
+ * يحلل مرجعًا مثل "2:255" أو "البقرة 255" أو "الكهف" أو "آية الكرسي".
  * يعيد {surah, ayah} أو null.
  */
 export function parseReference(raw) {
@@ -131,7 +174,8 @@ export function parseReference(raw) {
   let text = toLatinDigits(String(raw)).trim();
   if (!text) return null;
 
-  const alias = AYAH_ALIASES[normalizeArabic(text)];
+  const normalized = normalizeArabic(text);
+  const alias = AYAH_ALIASES[normalized];
   if (alias) return { surah: alias[0], ayah: alias[1] };
 
   text = text
