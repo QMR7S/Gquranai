@@ -58,7 +58,7 @@ import {
   threadExtra,
   USAGE,
 } from "./actions.js";
-import { aboutText, HELP, MAIN_KEYBOARD, WELCOME } from "./views.js";
+import { aboutText, HELP, WELCOME, mainMenuKeyboard } from "./views.js";
 
 function parseCommand(text) {
   const match = text.match(/^\/([a-zA-Z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/);
@@ -67,22 +67,26 @@ function parseCommand(text) {
 }
 
 async function handleCommand(chatId, command, options, message) {
-  const isGroup = ["group", "supergroup"].includes(message?.chat?.type);
-
   switch (command.name) {
     case "start": {
       if (command.args.includes("inline")) return send(chatId, HELP, threadExtra(options.threadId));
       const ref = parseReference(command.args);
       if (ref) return showAyah(chatId, ref.surah, ref.ayah, options);
-      return send(chatId, WELCOME, { reply_markup: MAIN_KEYBOARD, ...threadExtra(options.threadId) });
+      return send(chatId, WELCOME, {
+        reply_markup: mainMenuKeyboard(),
+        ...threadExtra(options.threadId),
+      });
     }
     case "help":
       return send(chatId, HELP, {
-        ...(isGroup ? {} : { reply_markup: MAIN_KEYBOARD }),
+        reply_markup: mainMenuKeyboard(),
         ...threadExtra(options.threadId),
       });
     case "about":
-      return send(chatId, aboutText(), threadExtra(options.threadId));
+      return send(chatId, aboutText(), {
+        reply_markup: mainMenuKeyboard(),
+        ...threadExtra(options.threadId),
+      });
     case "setup": {
       const done = await setupBot();
       const text = done.length
@@ -119,7 +123,6 @@ async function handleCommand(chatId, command, options, message) {
     case "reciters":
       return sendReciters(chatId, options);
     case "prayer": {
-      // /prayer month يعرض تقويم الشهر
       if (/^(month|شهر|الشهر)$/i.test(String(command.args || "").trim())) {
         return sendPrayerMonth(chatId, "", options);
       }
@@ -128,8 +131,6 @@ async function handleCommand(chatId, command, options, message) {
     case "adhkar":
       return sendAdhkarMenu(chatId, options);
     case "menu":
-      return sendMenu(chatId, options);
-    case "keyboard":
       return sendMenu(chatId, options);
     case "image": {
       const ref = parseReference(command.args);
@@ -150,7 +151,7 @@ async function handleCommand(chatId, command, options, message) {
     case "save": {
       const prefs = await getPrefs(chatId);
       if (!prefs.lastSurah) {
-        return send(chatId, "افتح آية أولًا ثم اضغط 🔖 حفظ.", threadExtra(options.threadId));
+        return send(chatId, "افتح آية أولًا ثم احفظها من زر الحفظ.", threadExtra(options.threadId));
       }
       const added = await toggleBookmark(chatId, prefs.lastSurah, prefs.lastAyah);
       const name = getSurah(prefs.lastSurah)?.ar || prefs.lastSurah;
@@ -162,43 +163,9 @@ async function handleCommand(chatId, command, options, message) {
     }
     default:
       return send(chatId, "أمر غير معروف. راجع /help", {
-        ...(isGroup ? {} : { reply_markup: MAIN_KEYBOARD }),
+        reply_markup: mainMenuKeyboard(),
         ...threadExtra(options.threadId),
       });
-  }
-}
-
-async function handleButton(chatId, text, options) {
-  switch (text) {
-    case "📖 آية اليوم":
-      return sendDaily(chatId, options);
-    case "🎲 آية عشوائية":
-      return sendRandom(chatId, options);
-    case "📚 السور":
-      return sendSurahList(chatId, 1, options);
-    case "🔍 بحث":
-      return send(chatId, "أرسل الكلمة التي تريد البحث عنها في المصحف.", threadExtra(options.threadId));
-    case "🎧 الاستماع":
-      return sendListen(chatId, options);
-    case "🕌 المواقيت":
-      return sendPrayer(chatId, options);
-    case "📿 الأذكار":
-      return sendAdhkarMenu(chatId, options);
-    case "🌙 وردي اليومي":
-      return sendWird(chatId, options);
-    case "⚙️ الإعدادات":
-      return sendSettings(chatId, options);
-    case "🔖 محفوظاتي":
-      return sendBookmarks(chatId, options);
-    case "⏯ متابعة القراءة":
-      return sendContinue(chatId, options);
-    case "ℹ️ مساعدة":
-      return send(chatId, HELP, {
-        reply_markup: MAIN_KEYBOARD,
-        ...threadExtra(options.threadId),
-      });
-    default:
-      return null;
   }
 }
 
@@ -213,11 +180,10 @@ export async function routeMessage(message) {
     if (Array.isArray(message.new_chat_members) && message.new_chat_members.length) {
       const isSelf = message.new_chat_members.some((member) => member.is_bot);
       if (isSelf) {
-        return send(
-          chatId,
-          "أهلًا بك. اكتب <code>2:255</code> لعرض آية، أو <code>الكهف</code> لفتح سورة، أو /help للمساعدة.",
-          threadExtra(options.threadId),
-        );
+        return send(chatId, WELCOME, {
+          reply_markup: mainMenuKeyboard(),
+          ...threadExtra(options.threadId),
+        });
       }
     }
 
@@ -227,17 +193,14 @@ export async function routeMessage(message) {
 
     const text = (message.text || "").trim();
     if (!text) {
-      return send(chatId, "أرسل نصًا أو استخدم الأوامر من /help.", {
-        ...(message.chat?.type === "private" ? { reply_markup: MAIN_KEYBOARD } : {}),
+      return send(chatId, "أرسل رقم آية أو اسم سورة، أو استخدم القائمة.", {
+        reply_markup: mainMenuKeyboard(),
         ...threadExtra(options.threadId),
       });
     }
 
     const command = parseCommand(text);
     if (command) return await handleCommand(chatId, command, options, message);
-
-    const button = await handleButton(chatId, text, options);
-    if (button) return button;
 
     const ref = parseReference(text);
     if (ref) return showAyah(chatId, ref.surah, ref.ayah, options);
@@ -271,6 +234,25 @@ export async function routeCallback(query) {
 
   try {
     switch (action) {
+      case "menu": {
+        await answer();
+        const sub = rest[0] || "home";
+        if (sub === "home") return sendMenu(chatId, options);
+        if (sub === "daily") return sendDaily(chatId, options);
+        if (sub === "random") return sendRandom(chatId, options);
+        if (sub === "search") {
+          return send(chatId, "أرسل الكلمة التي تريد البحث عنها في المصحف.", threadExtra(options.threadId));
+        }
+        if (sub === "listen") return sendListen(chatId, options);
+        if (sub === "help") {
+          return send(chatId, HELP, {
+            reply_markup: mainMenuKeyboard(),
+            ...threadExtra(options.threadId),
+          });
+        }
+        return sendMenu(chatId, options);
+      }
+
       case "go": {
         await answer();
         return showAyah(chatId, Number(rest[0]), Number(rest[1]), options);
@@ -366,7 +348,6 @@ export async function routeCallback(query) {
         }
       }
 
-
       case "im": {
         await answer("جارٍ إرسال الصورة…");
         return sendImage(chatId, Number(rest[0]), Number(rest[1]), options);
@@ -417,13 +398,8 @@ export async function routeCallback(query) {
         return setPrayOffset(chatId, Number(rest[0]), options);
       }
 
-      case "menu": {
-        await answer();
-        return sendMenu(chatId, options);
-      }
-
       case "hide": {
-        await answer("أخفيت الأزرار");
+        await answer();
         return hideKeyboard(chatId, options);
       }
 
@@ -448,7 +424,7 @@ export async function routeCallback(query) {
 
       case "zk": {
         const left = Number(rest[2]);
-        await answer(left === 0 ? "✅ تم، ننتقل للذكر التالي" : " ");
+        await answer(left === 0 ? "✅ تم" : " ");
         return sendAdhkarItem(chatId, rest[0], Number(rest[1]), left, options);
       }
 
