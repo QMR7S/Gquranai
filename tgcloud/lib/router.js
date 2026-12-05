@@ -72,10 +72,8 @@ async function handleCommand(chatId, command, options, message) {
       if (command.args.includes("inline")) return send(chatId, HELP, threadExtra(options.threadId));
       const ref = parseReference(command.args);
       if (ref) return showAyah(chatId, ref.surah, ref.ayah, options);
-      return send(chatId, WELCOME, {
-        reply_markup: mainMenuKeyboard(),
-        ...threadExtra(options.threadId),
-      });
+      // sendMenu يحذف الأزرار الثابتة القديمة ثم يعرض القائمة المضمّنة
+      return sendMenu(chatId, options);
     }
     case "help":
       return send(chatId, HELP, {
@@ -169,7 +167,6 @@ async function handleCommand(chatId, command, options, message) {
   }
 }
 
-/** يوجّه رسالة نصية واردة. */
 export async function routeMessage(message) {
   const chatId = message?.chat?.id;
   if (!chatId) return null;
@@ -179,12 +176,7 @@ export async function routeMessage(message) {
   try {
     if (Array.isArray(message.new_chat_members) && message.new_chat_members.length) {
       const isSelf = message.new_chat_members.some((member) => member.is_bot);
-      if (isSelf) {
-        return send(chatId, WELCOME, {
-          reply_markup: mainMenuKeyboard(),
-          ...threadExtra(options.threadId),
-        });
-      }
+      if (isSelf) return sendMenu(chatId, options);
     }
 
     if (message.location?.latitude && message.location?.longitude) {
@@ -217,7 +209,6 @@ export async function routeMessage(message) {
   }
 }
 
-/** يوجّه ضغطات الأزرار المضمّنة. */
 export async function routeCallback(query) {
   const data = query?.data || "";
   const [action, ...rest] = data.split(":");
@@ -294,7 +285,7 @@ export async function routeCallback(query) {
       }
 
       case "rc": {
-        const id = rest.join(":");
+        const id = Number(rest[0]) ? rest.join(":") : rest.join(":");
         if (!isValidReciter(id)) return answer("قارئ غير معروف");
         await setPref(chatId, "reciter", id);
         await answer(`تم اختيار ${reciterName(id)}`);
@@ -483,7 +474,6 @@ export async function routeCallback(query) {
   }
 }
 
-/** يوجّه استعلامات الوضع المضمّن. */
 export async function routeInline(query) {
   const term = toLatinDigits(query?.query || "").trim();
 
